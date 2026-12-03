@@ -50,12 +50,12 @@ export function topology() {
   const edge = artifact(s, 600, 170, 330, 104, 'Borde de Render (balanceador gestionado)', ['Termina TLS 1.2 o 1.3', 'Certificado gestionado', 'Redirige HTTP a HTTPS · puerto 443'], { color: THEME.blue });
   const api = artifact(s, 600, 350, 330, 128, 'Servicio web de la API', ['Node.js 24 LTS · Express 5', 'Escucha en PORT (red privada)', 'Límite: 120 solicitudes/min y 10 intentos fallidos de autenticación en 15 min (429)'], { color: THEME.amber });
   const db = artifact(s, 600, 540, 330, 118, 'PostgreSQL 18 gestionado', ['Puerto 5432 · TLS obligatorio', 'Pool de hasta 10 conexiones', 'Sin acceso público'], { color: THEME.teal });
-  const cron = artifact(s, 960, 540, 270, 118, 'Job de respaldo diario', ['pg_dump de solo lectura', 'Cifra con AES-256 y sube la copia'], { color: THEME.gray });
+  const cron = artifact(s, 1000, 540, 230, 118, 'Job de respaldo diario', ['pg_dump de solo lectura', 'Cifra con AES-256 y sube la copia'], { color: THEME.gray });
   // Servicios externos
   s.rect(1300, 90, 300, 600, { r: 14, fill: '#f8fafc', stroke: THEME.faint, sw: 1.6, layer: 'bg', dash: '6 4' });
   s.add('bg', textBlock(1316, 110, 'Servicios externos', { size: 13.5, weight: 700, anchor: 'start', fill: THEME.sub }).svg);
   const gh = artifact(s, 1316, 140, 268, 100, 'GitHub y Actions', ['Repositorio, tablero y CI', 'Los desarrolladores envían cambios por HTTPS o SSH'], { color: THEME.gray });
-  const probe = artifact(s, 1316, 300, 268, 90, 'Sondeo externo', ['GET /health cada 5 minutos'], { color: THEME.gray });
+  const probe = artifact(s, 1316, 300, 268, 90, 'Sondeo externo', ['UptimeRobot (plan gratuito)', 'GET /health cada 5 minutos'], { color: THEME.gray });
   const store = artifact(s, 1316, 540, 268, 118, 'Almacenamiento externo', ['Compatible con S3', 'Cifrado en reposo y claves separadas'], { color: THEME.gray });
   const play = nodeBox(s, 36, 470, 220, 110, 'Google Play', { stereotype: 'cloud', lines: ['Pruebas internas'] });
 
@@ -64,7 +64,7 @@ export function topology() {
   link(s, [[520, 275], [560, 275], [560, 222], [600, 222]], 1, [545, 249]);
   link(s, [[edge.cx, 274], [api.cx, 350]], 2, [edge.cx, 312]);
   link(s, [[api.cx, 478], [db.cx, 540]], 3, [db.cx, 509]);
-  link(s, [[cron.x, cron.cy], [db.x + db.w, db.cy]], 4, [945, db.cy]);
+  link(s, [[cron.x, cron.cy], [db.x + db.w, db.cy]], 4, [(cron.x + db.x + db.w) / 2, db.cy]);
   link(s, [[cron.x + cron.w, cron.cy], [store.x, store.cy]], 5, [1280, cron.cy]);
   link(s, [[probe.x, probe.cy], [1280, probe.cy], [1280, 222], [edge.x + edge.w, 222]], 6, [1280, 270], { dash: '7 5' });
   link(s, [[gh.x, gh.cy], [1260, gh.cy]], 7, [1280, gh.cy], { dash: '7 5' });
@@ -106,20 +106,20 @@ export function infrastructure() {
   const gh = nodeBox(s, 560, 100, 400, 170, 'GitHub', { stereotype: 'cloud', lines: ['Repositorio del código y tablero de tareas (GitHub Projects)', 'GitHub Actions: análisis y pruebas en cada cambio'] });
   s.rect(600, 330, 740, 520, { r: 16, fill: '#fbfcfe', stroke: THEME.blue.stroke, sw: 2.2, layer: 'bg' });
   s.add('bg', textBlock(618, 352, '«cloud»  Render · región Virginia (Estados Unidos) · red privada', { size: 14, weight: 700, anchor: 'start', fill: THEME.blue.ink }).svg);
-  const api = nodeBox(s, 625, 380, 330, 200, 'Servicio web de la API', { stereotype: 'execution environment', lines: ['0,5 CPU · 512 MB de RAM', 'Node.js 24 LTS · Express 5', 'Despliegue automático tras aprobar la integración continua'], color: THEME.amber });
-  const db = nodeBox(s, 985, 380, 330, 200, 'PostgreSQL 18 gestionado', { stereotype: 'database', lines: ['0,1 CPU · 256 MB de RAM', '1 GB de almacenamiento', 'Conexión con TLS y respaldo propio del proveedor'], color: THEME.teal });
-  const cron = nodeBox(s, 985, 640, 330, 170, 'Job de respaldo diario', { stereotype: 'cron job', lines: ['pg_dump de solo lectura y cifrado AES-256', 'Siete copias diarias y cuatro semanales'], color: THEME.gray });
-  artifact(s, 625, 640, 330, 170, 'Secretos y variables por ambiente', ['JWT, HMAC de seudónimos, clave de cifrado de los datos de salud y cadena de conexión', 'Nunca en el repositorio ni en los respaldos', 'Rotación al cambiar de responsable de operación'], { color: THEME.violet });
+  const api = nodeBox(s, 625, 380, 300, 200, 'Servicio web de la API', { stereotype: 'execution environment', lines: ['0,5 CPU · 512 MB de RAM', 'Node.js 24 LTS · Express 5', 'Despliegue automático tras aprobar la integración continua'], color: THEME.amber });
+  const db = nodeBox(s, 1000, 380, 315, 200, 'PostgreSQL 18 gestionado', { stereotype: 'database', lines: ['0,1 CPU · 256 MB de RAM', '1 GB de almacenamiento', 'Conexión con TLS y respaldo propio del proveedor'], color: THEME.teal });
+  const cron = nodeBox(s, 1000, 640, 315, 170, 'Job de respaldo diario', { stereotype: 'cron job', lines: ['pg_dump de solo lectura y cifrado AES-256', 'Siete copias diarias y cuatro semanales'], color: THEME.gray });
+  artifact(s, 625, 640, 300, 170, 'Secretos y variables por ambiente', ['JWT, HMAC de seudónimos, clave de cifrado de los datos de salud y cadena de conexión', 'Nunca en el repositorio ni en los respaldos', 'Rotación al cambiar de responsable de operación'], { color: THEME.violet });
 
-  artifact(s, 1440, 100, 245, 170, 'Estado de la infraestructura', ['Hoy: la app, la API y PostgreSQL en proceso corren y se prueban en las estaciones de desarrollo; la integración continua está definida en el repositorio.', 'Para el piloto: Render, respaldo externo, sondeo, k6 y Google Play.'], { color: THEME.white });
-  const probe = nodeBox(s, 1440, 340, 230, 150, 'Sondeo externo', { stereotype: 'cloud', lines: ['GET /health cada 5 minutos'] });
+  artifact(s, 1440, 100, 245, 170, 'Estado de la infraestructura', ['Hoy: la app, la API y PostgreSQL en proceso corren y se prueban en las estaciones de desarrollo; la integración continua corre en GitHub Actions en cada cambio.', 'Para el piloto: Render, respaldo externo, sondeo con UptimeRobot, k6 y Google Play.'], { color: THEME.white });
+  const probe = nodeBox(s, 1440, 340, 230, 150, 'Sondeo externo', { stereotype: 'cloud', lines: ['UptimeRobot (plan gratuito)', 'GET /health cada 5 minutos'] });
   const store = nodeBox(s, 1440, 640, 230, 170, 'Almacenamiento externo', { stereotype: 'cloud', lines: ['Compatible con S3', 'Cifrado en reposo; claves separadas'] });
 
   const link2 = (pts, label, o = {}) => s.edge(pts, { color: THEME.line, width: 2, head: o.head ?? 'fill', dash: o.dash, label, labelSize: 11.5, labelFill: THEME.sub, radius: 8, labelDy: o.labelDy ?? -10, labelDx: o.labelDx ?? 0, labelSeg: o.labelSeg ?? 0, labelAnchor: o.anchor });
   link2([[dev.x + dev.w + 12, 185], [gh.x, 185]], 'git push');
   link2([[phones.x + phones.w + 12, phones.cy], [520, phones.cy], [520, 480], [api.x, 480]], 'HTTPS (443)', { labelSeg: 1, labelDx: 10, labelDy: 0, anchor: 'start' });
   link2([[760, 270], [760, 330]], 'deploy hook', { labelDx: 50, labelDy: 0 });
-  link2([[api.x + api.w, 480], [db.x, 480]], 'TLS · 5432', { labelDy: -10 });
+  link2([[api.x + api.w + 12, 480], [db.x, 480]], 'TLS\n5432', { labelDy: -22 });
   link2([[db.cx, 580], [db.cx, 640]], 'pg_dump', { labelDx: 36, labelDy: 0 });
   link2([[cron.x + cron.w, cron.cy], [store.x, cron.cy]], 'HTTPS', { labelDy: -10 });
   link2([[probe.x, probe.cy], [1340, probe.cy]], 'GET /health (HTTPS)', { dash: '7 5', labelDy: -10 });

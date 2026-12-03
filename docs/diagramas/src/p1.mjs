@@ -1,14 +1,15 @@
 // P1 · Registro del participante, perfil y recomendación de rutinas aprobadas (nivel 1 y subprocesos).
 import { Bpmn } from '../kit/bpmn.mjs';
 
-const colX = i => 150 + i * 152;
+// Cada tarea del participante tiene su propia columna, para que ninguna flecha pase por detrás de un subproceso.
+const colX = i => 150 + i * 170;
 
 export function p1() {
   const d = new Bpmn({
     code: 'P1',
     title: 'Registro, perfil y recomendación de rutinas aprobadas',
     subtitle: 'Trazabilidad: RF001, RF002, RF004, RF009 · OE-a, OE-b · KPI K1, K6',
-    width: 1360,
+    width: 1500,
     lanes: [{ name: 'Participante', h: 170 }, { name: 'Sistema FitGoal (app + API)', h: 262 }],
   });
   const main = -28;
@@ -18,23 +19,24 @@ export function p1() {
   const t1 = d.task(0, colX(1), 'Registrarse con correo y contraseña');
   const sp1 = d.sub(1, colX(1), 'SP1.1 Registro y consentimiento', { dy: main });
   const t3 = d.task(0, colX(2), 'Responder el perfil guiado al crear la cuenta (estatura y peso opcionales)', { w: 150, h: 76 });
-  const sp2 = d.sub(1, colX(2), 'SP1.2 Validación del perfil', { dy: main });
-  const x1 = d.gateway(1, colX(3), 'xor', '¿Perfil válido?', { dy: main, labelDx: 38, labelW: 90 });
-  const corr = d.task(0, colX(3), 'Corregir los datos indicados');
-  const sp3 = d.sub(1, colX(4), 'SP1.3 Recomendación de rutinas aprobadas', { dy: main, w: 162, h: 84 });
-  const x2 = d.gateway(1, colX(5), 'xor', '¿Hay rutinas recomendadas?', { dy: main, labelDx: 84, labelW: 96 });
-  const see = d.task(0, colX(5), 'Ver las rutinas recomendadas, sus motivos y avisos de ajuste');
-  const all = d.task(1, colX(5), 'Ofrecer todo el catálogo aprobado y la opción de armar la propia', { dy: alt, type: 'service', w: 150, h: 70 });
-  const endPart = d.end(0, colX(6), 'Elige una rutina (P2)', { color: '#2f6db5' });
-  const endAll = d.end(1, colX(6), 'Explora o arma la suya (P2)', { dy: alt, color: '#2f6db5' });
+  const sp2 = d.sub(1, colX(3), 'SP1.2 Validación del perfil', { dy: main });
+  const x1 = d.gateway(1, colX(4), 'xor', '¿Perfil válido?', { dy: main, labelDx: 38, labelW: 90 });
+  const corr = d.task(0, colX(4), 'Corregir los datos indicados');
+  const sp3 = d.sub(1, colX(5), 'SP1.3 Recomendación de rutinas aprobadas', { dy: main, w: 162, h: 84 });
+  const x2 = d.gateway(1, colX(6), 'xor', '¿Hay rutinas recomendadas?', { dy: main, labelDx: 84, labelW: 96 });
+  const see = d.task(0, colX(6), 'Ver las rutinas recomendadas, sus motivos y avisos de ajuste');
+  const all = d.task(1, colX(6), 'Ofrecer todo el catálogo aprobado y la opción de armar la propia', { dy: alt, type: 'service', w: 150, h: 70 });
+  const endPart = d.end(0, colX(7), 'Elige una rutina (P2)', { color: '#2f6db5' });
+  const endAll = d.end(1, colX(7), 'Explora o arma la suya (P2)', { dy: alt, color: '#2f6db5' });
 
   d.flow(start, 'r', t1, 'l');
   d.flow(t1, 'b', sp1, 't');
-  d.flow(sp1, 'r', t3, 'b', { offB: -28 });
-  d.flow(t3, 'b', sp2, 't', { offA: 28, offB: 28 });
+  d.flow(sp1, 'r', t3, 'b');
+  d.flow(t3, 'r', sp2, 't');
   d.flow(sp2, 'r', x1, 'l');
   d.flow(x1, 't', corr, 'b', { label: 'No', labelDx: 14, labelDy: 0 });
-  d.flow(corr, 'l', t3, 'r');
+  // Corregir vuelve a responder el perfil: la flecha pasa por encima de las tareas para que se vea completa.
+  d.flow(corr, 't', t3, 't');
   d.flow(x1, 'r', sp3, 'l', { label: 'Sí' });
   d.flow(sp3, 'r', x2, 'l');
   d.flow(x2, 't', see, 'b', { label: 'Sí', labelDx: 14, labelDy: 0 });
@@ -52,7 +54,7 @@ export function p1Sub() {
     code: 'P1',
     title: 'Subprocesos expandidos',
     subtitle: 'SP1.1 Registro y consentimiento · SP1.2 Validación del perfil · SP1.3 Recomendación de rutinas aprobadas',
-    width: 1500,
+    width: 1640,
     sheet: true,
     lanes: [
       { name: 'SP1.1 Registro y consentimiento', note: 'RF001, RF009, RNF002', h: 222 },
@@ -101,7 +103,7 @@ export function p1Sub() {
   d.flow(b5, 'r', b6, 'l');
 
   // SP1.3 ---------------------------------------------------------------
-  const y = i => 80 + i * 142;
+  const y = i => 80 + i * 156;
   const w3 = 128;
   const sv = { type: 'service', w: w3, dy: main };
   const c0 = d.start(2, y(0), null, { dy: main });

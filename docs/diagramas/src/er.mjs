@@ -324,7 +324,7 @@ export function erOverview() {
     const m = MODULES.find(item => item.id === id);
     const color = THEME[m.color];
     svg.rect(x, y, w, h, { r: 14, fill: color.fill, stroke: color.stroke, sw: 1.6, layer: 'bg', opacity: 0.55 });
-    svg.add('bg', textBlock(x + 16, y + 20, m.name, { size: 14.5, weight: 700, anchor: 'start', fill: color.ink }).svg);
+    svg.add('bg', textBlock(x + 16, y + 11, m.name, { size: 14.5, weight: 700, anchor: 'start', fill: color.ink, maxWidth: w - 32, valign: 'top' }).svg);
   };
   // módulos
   group('identidad', 30, 80, 270, 440);
@@ -332,10 +332,10 @@ export function erOverview() {
   group('catalogo', 920, 80, 550, 440);
   group('seguimiento', 340, 560, 1130, 200);
   const e = {};
-  e.users = chip('users', 56, 120, 218);
-  e.auth_sessions = chip('auth_sessions', 56, 200, 218);
-  e.consents = chip('consents', 56, 280, 218);
-  e.data_requests = chip('data_requests', 56, 360, 218);
+  e.users = chip('users', 56, 140, 218);
+  e.auth_sessions = chip('auth_sessions', 56, 215, 218);
+  e.consents = chip('consents', 56, 290, 218);
+  e.data_requests = chip('data_requests', 56, 365, 218);
   e.profile_versions = chip('profile_versions', 366, 130, 214);
   e.user_plans = chip('user_plans', 366, 290, 214);
   e.user_plan_exercises = chip('user_plan_exercises', 640, 290, 214);
@@ -354,14 +354,14 @@ export function erOverview() {
   e.usage_events = chip('usage_events', 1188, 680, 214);
   // flujo principal
   svg.edge([[e.profile_versions.cx, e.profile_versions.y + 46], [e.user_plans.cx, e.user_plans.y]], { color: THEME.line, head: 'fill' });
-  svg.edge([[e.routine_templates.x, e.routine_templates.cy], [610, e.routine_templates.cy], [610, e.user_plans.y - 12], [e.user_plans.cx + 60, e.user_plans.y - 12], [e.user_plans.cx + 60, e.user_plans.y]], { color: THEME.line, head: 'fill' });
+  svg.edge([[e.routine_templates.x, e.routine_templates.cy], [610, e.routine_templates.cy], [610, e.user_plans.y - 28], [e.user_plans.cx + 60, e.user_plans.y - 28], [e.user_plans.cx + 60, e.user_plans.y]], { color: THEME.line, head: 'fill' });
   svg.edge([[e.user_plans.x + e.user_plans.w, e.user_plans.cy], [e.user_plan_exercises.x, e.user_plan_exercises.cy]], { color: THEME.line, head: 'fill' });
   svg.edge([[e.rule_versions.x, e.rule_versions.cy], [610, e.rule_versions.cy], [610, e.user_plans.y + 76], [e.user_plans.cx + 60, e.user_plans.y + 76], [e.user_plans.cx + 60, e.user_plans.y + 46]], { color: THEME.line, head: 'fill' });
   svg.edge([[e.template_exercises.x, e.template_exercises.cy], [900, e.template_exercises.cy], [900, e.routine_templates.cy], [e.routine_templates.x + e.routine_templates.w, e.routine_templates.cy]], { color: THEME.line, head: 'fill' });
   svg.edge([[e.exercises.cx, e.exercises.y + 46], [e.template_exercises.cx, e.template_exercises.y]], { color: THEME.line, head: 'fill' });
   svg.edge([[e.foods.x + e.foods.w, e.foods.cy], [1183, e.foods.cy], [1183, e.meal_plan_items.cy], [e.meal_plan_items.x, e.meal_plan_items.cy]], { color: THEME.line, head: 'fill' });
   svg.edge([[e.meal_plan_items.cx, e.meal_plan_items.y], [e.meal_plan_templates.cx, e.meal_plan_templates.y + 46]], { color: THEME.line, head: 'fill' });
-  svg.edge([[e.user_plans.x, e.user_plans.cy], [352, e.user_plans.cy], [352, 540], [e.training_sessions.cx, 540], [e.training_sessions.cx, e.training_sessions.y]], { color: THEME.line, head: 'fill' });
+  svg.edge([[e.user_plans.x, e.user_plans.cy], [320, e.user_plans.cy], [320, e.training_sessions.cy], [e.training_sessions.x, e.training_sessions.cy]], { color: THEME.line, head: 'fill' });
   svg.edge([[e.meal_plan_items.cx, e.meal_plan_items.y + 46], [e.meal_plan_items.cx, 505], [e.meal_plan_swaps.cx, 505], [e.meal_plan_swaps.cx, e.meal_plan_swaps.y + 46]], { color: THEME.line, head: 'fill' });
   // hacia users
   svg.edge([[274, e.users.cy], [340, e.users.cy]], { color: THEME.sub, head: 'fill', dash: '6 5' });

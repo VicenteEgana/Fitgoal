@@ -21,7 +21,7 @@ export function p5() {
   const s = d.start(0, colX(0), 'Necesita contenido nuevo: ejercicio, rutina o reglas', { dy: up });
   const t1 = d.task(0, colX(1), 'Redactar el contenido en borrador', { dy: up });
   const svc1 = d.task(1, colX(1), 'Guardar el borrador con autor y versión', { type: 'service', dy: -30 });
-  const t2 = d.task(0, colX(2), 'Revisar técnica, progresión, restricciones y coherencia', { dy: up, w: 170, h: 90 });
+  const t2 = d.task(0, colX(2) + 16, 'Revisar técnica, progresión, restricciones y coherencia', { dy: up, w: 170, h: 90 });
   const g1 = d.gateway(0, colX(3), 'xor', '¿Cumple los criterios?', { dy: up });
   const tfix = d.task(0, colX(3), 'Dejarlo en borrador y ajustarlo', { dy: down });
   const tap = d.task(0, colX(4), 'Aprobar el contenido', { dy: up });
@@ -60,14 +60,14 @@ export function p5Sub() {
     code: 'P5',
     title: 'Subprocesos expandidos',
     subtitle: 'SP5.1 Publicación de contenido aprobado · SP5.2 Retiro de contenido',
-    width: 1560,
+    width: 1720,
     sheet: true,
     lanes: [
       { name: 'SP5.1 Publicación de contenido aprobado', note: 'RF004, RF006, RF010 · K5', h: 250 },
       { name: 'SP5.2 Retiro de contenido', note: 'RF006, RF010', h: 230 },
     ],
   });
-  const x = i => 92 + i * 164;
+  const x = i => 92 + i * 182;
   const W = 140;
   const main = -6;
   const branch = 66;
