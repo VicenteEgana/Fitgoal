@@ -16,16 +16,16 @@ export function p2() {
   });
 
   const s = d.start(0, colX(0), 'Elige una rutina o quiere armar la suya');
-  const x1 = d.gateway(0, colX(1), 'xor', '¿Cómo quiere empezar?', { labelW: 92, labelDx: -46 });
+  const x1 = d.gateway(0, colX(1), 'xor', '¿Cómo quiere empezar?', { labelW: 92, labelDx: -60 });
   const tA = d.task(0, colX(2), 'Abrir el detalle de una rutina recomendada y elegir sus días', { dy: -62, w: 160, h: 74 });
   const tB = d.task(0, colX(2), 'Armar la rutina: nombre, días y ejercicios con sugerencias', { dy: 62, w: 160, h: 74 });
   const spA = d.sub(1, colX(3) + 60, 'SP2.1 Inicio de rutina recomendada', { dy: -56, w: 160, h: 76 });
   const spB = d.sub(1, colX(3) + 60, 'SP2.2 Armado de rutina propia', { dy: 56, w: 160, h: 76 });
   const mg = d.gateway(1, colX(4) + 50, 'xor');
   const pub = d.task(1, colX(5) + 50, 'Reemplazar la rutina vigente y programar las sesiones', { type: 'service', w: 160, h: 76 });
-  const aud = d.task(1, colX(6) + 50, 'Registrar evento de uso y auditoría', { type: 'service' });
-  const see = d.task(0, colX(6) + 50, 'Ver su rutina y sus sesiones en la agenda');
-  const endOk = d.end(0, colX(7) + 50, 'Rutina vigente iniciada (continúa en P3)', { color: '#2f8a4f' });
+  const aud = d.task(1, colX(6) + 72, 'Registrar evento de uso y auditoría', { type: 'service' });
+  const see = d.task(0, colX(6) + 72, 'Ver su rutina y sus sesiones en la agenda');
+  const endOk = d.end(0, colX(7) + 72, 'Rutina vigente iniciada (continúa en P3)', { color: '#2f8a4f' });
 
   d.flow(s, 'r', x1, 'l');
   d.flow(x1, 't', tA, 'l', { label: 'Catálogo', labelDx: 28, labelDy: -2 });
@@ -49,14 +49,14 @@ export function p2Sub() {
     code: 'P2',
     title: 'Subprocesos expandidos',
     subtitle: 'SP2.1 Inicio de rutina recomendada · SP2.2 Armado de rutina propia',
-    width: 1500,
+    width: 1640,
     sheet: true,
     lanes: [
       { name: 'SP2.1 Inicio de rutina recomendada', note: 'RF004, RF006 · K5', h: 230 },
       { name: 'SP2.2 Armado de rutina propia', note: 'RF004, RF006 · K5', h: 230 },
     ],
   });
-  const x = i => 92 + i * 164;
+  const x = i => 92 + i * 180;
   const W = 140;
   const main = -6;
   const branch = 66;
