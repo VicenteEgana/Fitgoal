@@ -49,11 +49,11 @@ export function components() {
     progreso: mod(2, 2, 'Progreso', ['Horario, sesiones y cambio de día, peso, adherencia y racha'], THEME.amber),
     notif: mod(3, 2, 'Notificaciones', ['Avisos internos sin datos de salud'], THEME.violet),
   };
-  component(s, 470, 676, 920, 84, 'Acceso a datos', { lines: ['SQL parametrizado en cada módulo (db.js, sin ORM), transacciones, pool de conexiones acotado y migración generada del esquema documentado'], color: THEME.gray, size: 13, sub: 11.5 });
+  component(s, 470, 690, 920, 84, 'Acceso a datos', { lines: ['SQL parametrizado en cada módulo (db.js, sin ORM), transacciones, pool de conexiones acotado y migración generada del esquema documentado'], color: THEME.gray, size: 13, sub: 11.5 });
   const pg = component(s, 650, 870, 480, 120, 'PostgreSQL 18 (Render, gestionado)', { stereotype: 'database', lines: ['20 tablas en 4 módulos, con claves foráneas, restricciones y disparadores · 0,1 CPU · 256 MB · 1 GB de almacenamiento'], color: THEME.teal, size: 14, sub: 12 });
   const backup = component(s, 1180, 870, 230, 120, 'Job de respaldo', { stereotype: 'cron job', lines: ['pg_dump diario, cifrado AES-256'], color: THEME.gray, size: 13.5 });
   const store = component(s, 1450, 870, 200, 120, 'Almacenamiento externo', { stereotype: 'external system', lines: ['Compatible con S3, cifrado en reposo'], color: THEME.gray, size: 13, dash: '6 4' });
-  const probe = component(s, 1450, 130, 200, 100, 'Sondeo externo', { stereotype: 'external system', lines: ['GET /health cada 5 min'], color: THEME.gray, size: 13.5, dash: '6 4' });
+  const probe = component(s, 1450, 130, 200, 100, 'Sondeo externo', { stereotype: 'external system', lines: ['UptimeRobot (plan gratuito): GET /health cada 5 min'], color: THEME.gray, size: 13.5, dash: '6 4' });
   const ci = component(s, 1450, 290, 200, 130, 'GitHub y Actions', { stereotype: 'external system', lines: ['Repositorio, tablero y CI (ci.yml): pruebas de API, modelo y app por cada cambio'], color: THEME.gray, size: 13.5, dash: '6 4' });
 
   // App → plataforma (etiqueta girada sobre el tramo vertical)
@@ -64,17 +64,17 @@ export function components() {
   // Dependencias entre módulos
   const g = (r, d) => row(r) + d;
   dep(s, [[m.derechos.cx, row(1)], [m.derechos.cx, g(0, 94)]], null);
-  dep(s, [[m.derechos.cx + 70, row(1)], [m.derechos.cx + 70, 394], [m.perfil.cx - 60, 394], [m.perfil.cx - 60, g(0, 94)]], null);
-  dep(s, [[m.derechos.cx, row(2)], [m.derechos.cx, g(1, 94)]], 'registra', { labelDx: 30, labelDy: 0 });
+  dep(s, [[m.derechos.cx + 70, row(1)], [m.derechos.cx + 70, 404], [m.perfil.cx - 60, 404], [m.perfil.cx - 60, g(0, 94)]], null);
+  dep(s, [[m.derechos.cx, g(1, 94)], [m.derechos.cx, row(2)]], 'registra', { labelDx: 30, labelDy: 0 });
   dep(s, [[m.recomendacion.cx, row(1)], [m.recomendacion.cx, g(0, 94)]], null);
-  dep(s, [[m.recomendacion.cx + 50, row(1)], [m.recomendacion.cx + 50, 400], [m.catalogo.cx - 40, 400], [m.catalogo.cx - 40, g(0, 94)]], null);
+  dep(s, [[m.recomendacion.cx + 50, row(1)], [m.recomendacion.cx + 50, 404], [m.catalogo.cx - 40, 404], [m.catalogo.cx - 40, g(0, 94)]], null);
   dep(s, [[m.rutinas.cx + 20, row(1)], [m.rutinas.cx + 20, g(0, 94)]], 'copia', { labelDx: 30, labelDy: 0 });
-  dep(s, [[m.rutinas.x, m.rutinas.cy], [m.recomendacion.x + m.recomendacion.w, m.recomendacion.cy]], 'reglas', { labelDy: -10 });
+  dep(s, [[m.rutinas.x + 30, g(1, 94)], [m.rutinas.x + 30, g(1, 116)], [m.recomendacion.x + m.recomendacion.w - 30, g(1, 116)], [m.recomendacion.x + m.recomendacion.w - 30, g(1, 94)]], 'reglas', { labelSeg: 1, labelDy: -9 });
   dep(s, [[m.progreso.cx, row(2)], [m.progreso.cx, g(1, 94)]], 'rutina vigente', { labelDx: 44, labelDy: 0 });
   dep(s, [[m.alimentacion.cx, row(1)], [m.alimentacion.cx, g(0, 94)]], 'calorías', { labelDx: 34, labelDy: 0 });
-  dep(s, [[930, 658], [930, 676]], null);
+  dep(s, [[930, 658], [930, 690]], null);
 
-  solid(s, [[pg.cx, 760], [pg.cx, 870]], null);
+  solid(s, [[pg.cx, 774], [pg.cx, 870]], null);
   s.text(pg.cx + 12, 835, 'SQL parametrizado · TLS · puerto 5432', { size: 11.5, fill: THEME.sub, anchor: 'start' });
   dep(s, [[pg.x + pg.w, pg.cy], [backup.x, backup.cy]], 'pg_dump', { labelDy: -10 });
   solid(s, [[backup.x + backup.w, backup.cy], [store.x, store.cy]], 'HTTPS', { labelDy: -10 });

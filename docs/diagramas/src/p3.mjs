@@ -1,14 +1,14 @@
 // P3 · Seguimiento de sesiones y progreso (nivel 1 y subprocesos).
 import { Bpmn } from '../kit/bpmn.mjs';
 
-const colX = i => 140 + i * 158;
+const colX = i => 140 + i * 172;
 
 export function p3() {
   const d = new Bpmn({
     code: 'P3',
     title: 'Seguimiento de sesiones y progreso',
     subtitle: 'Trazabilidad: RF002, RF007, RF008, RF009 · OE-d · KPI K2, K3, K4',
-    width: 1500,
+    width: 1620,
     lanes: [{ name: 'Participante', h: 175 }, { name: 'Sistema FitGoal (app + API)', h: 270 }],
   });
   const row1 = -78;
@@ -61,7 +61,7 @@ export function p3Sub() {
     code: 'P3',
     title: 'Subprocesos expandidos',
     subtitle: 'SP3.1 Registro de sesión y peso · SP3.2 Cierre semanal y adherencia · SP3.3 Cambio de día de la sesión',
-    width: 1560,
+    width: 1720,
     sheet: true,
     lanes: [
       { name: 'SP3.1 Registro de sesión y peso', note: 'RF007, RF009, RNF002 · K2, K3', h: 270 },
@@ -69,7 +69,7 @@ export function p3Sub() {
       { name: 'SP3.3 Cambio de día de la sesión', note: 'RF007 · K2, K3', h: 250 },
     ],
   });
-  const x = i => 92 + i * 150;
+  const x = i => 92 + i * 168;
   const W = 134;
   const svc = { type: 'service', w: W };
 
