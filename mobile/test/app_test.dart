@@ -1905,6 +1905,52 @@ void main() {
   });
 
   group('Administración y otros roles', () {
+    /// Las cinco pestañas no caben en un teléfono: la barra se desplaza hasta la pedida antes de tocarla.
+    Future<void> openAdminTab(WidgetTester tester, String name) async {
+      final tab = find.widgetWithText(Tab, name);
+      await tester.ensureVisible(tab);
+      await tester.pumpAndSettle();
+      await tester.tap(tab);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> chooseOption(WidgetTester tester, String key, String option) async {
+      await press(tester, find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(option).last);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> menuAction(WidgetTester tester, String menuKey, String action) async {
+      await press(tester, find.byKey(Key(menuKey)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+    }
+
+    Map<String, dynamic> account(String id, String email, String role, {String status = 'active', bool fictitious = false}) =>
+        {'id': id, 'email': email, 'role': role, 'status': status, 'isFictitious': fictitious, 'enrolledAt': null, 'createdAt': '2026-11-02T12:00:00.000Z'};
+
+    Map<String, dynamic> event(int id, String action, String entityType, String? entityId, {String? actorId, String? actorRole, int? version, Map<String, dynamic> detail = const {}}) => {
+          'id': id, 'occurredAt': '2026-12-0${id}T12:00:00.000Z', 'actorId': actorId, 'actorRole': actorRole, 'action': action,
+          'entityType': entityType, 'entityId': entityId, 'entityVersion': version, 'detail': detail,
+        };
+
+    Future<FakeAdmin> openAdmin(WidgetTester tester, {List<Map<String, dynamic>> events = const []}) async {
+      final server = FakeServer()
+        ..on('POST', '/api/auth/login', (_, _) => session('admin'))
+        ..get('/api/admin/data-requests', {'requests': []});
+      final admin = FakeAdmin(server, events: events, users: [
+        account('u-1', 'admin@prueba.cl', 'admin'),
+        account('u-2', 'preparador@prueba.cl', 'trainer'),
+        account('u-3', 'ana@prueba.cl', 'user', fictitious: true),
+        account('u-4', 'nutri@prueba.cl', 'nutritionist', status: 'blocked'),
+      ]);
+      await pumpApp(tester, server);
+      await signIn(tester, email: 'admin@prueba.cl');
+      return admin;
+    }
+
     testWidgets('administración lista las solicitudes de derechos y las resuelve', (tester) async {
       final server = FakeServer()
         ..on('POST', '/api/auth/login', (_, _) => session('admin'))
@@ -1933,10 +1979,119 @@ void main() {
         }});
       await pumpApp(tester, server);
       await signIn(tester, email: 'admin@prueba.cl');
-      await tester.tap(find.text('Indicadores'));
-      await tester.pumpAndSettle();
+      await openAdminTab(tester, 'Indicadores');
       expect(find.text('75 %  (3 de 4)'), findsOneWidget);
       expect(find.text('Sin mediciones'), findsNWidgets(2));
+    });
+
+    testWidgets('cuentas (CU-26): crea una cuenta del equipo con una contraseña temporal generada y filtra por rol', (tester) async {
+      final admin = await openAdmin(tester);
+      final server = admin.server;
+      await openAdminTab(tester, 'Cuentas');
+      expect(find.text('preparador@prueba.cl'), findsOneWidget);
+      expect(find.byKey(const Key('account-status-u-4')), findsOneWidget, reason: 'la cuenta bloqueada se distingue');
+      expect(find.text('Tu cuenta'), findsOneWidget);
+      expect(find.text('Ficticia'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('new-account')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('account-email')), 'nueva.nutri@prueba.cl');
+      await press(tester, find.byKey(const Key('account-role')));
+      await tester.pumpAndSettle();
+      expect(find.text('Participante'), findsOneWidget, reason: 'solo la etiqueta de una cuenta de la lista: el menú no ofrece el rol, porque los participantes se registran solos');
+      await tester.tap(find.text('Nutricionista').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('generate-password')));
+      await tester.pumpAndSettle();
+      final password = tester.widget<TextField>(find.byKey(const Key('account-password'))).controller!.text;
+      expect(password, hasLength(14));
+      await tester.tap(find.byKey(const Key('save-account')));
+      await tester.pumpAndSettle();
+      expect(server.calledTo('POST', '/api/admin/users').single.body, {'email': 'nueva.nutri@prueba.cl', 'role': 'nutritionist', 'password': password});
+      expect(find.byKey(const Key('account-created')), findsOneWidget);
+      expect(tester.widget<SelectableText>(find.byKey(const Key('created-password'))).data, password, reason: 'la muestra una vez para entregarla');
+      await tester.tap(find.text('Listo'));
+      await tester.pumpAndSettle();
+      expect(find.text('nueva.nutri@prueba.cl'), findsOneWidget, reason: 'la lista se actualiza');
+      await tester.tap(find.byKey(const Key('accounts-role-nutritionist')));
+      await tester.pumpAndSettle();
+      expect(server.calledTo('GET', '/api/admin/users').last.query, {'role': 'nutritionist'});
+      expect(find.text('preparador@prueba.cl'), findsNothing);
+      expect(find.text('nutri@prueba.cl'), findsOneWidget);
+    });
+
+    testWidgets('cuentas: si la API rechaza la cuenta nueva, su mensaje queda en el formulario con lo escrito', (tester) async {
+      final admin = await openAdmin(tester);
+      admin.server.on('POST', '/api/admin/users', (_, _) => FakeResponse(400, error('INVALID_USER', 'La contraseña debe tener al menos 10 caracteres.')));
+      await openAdminTab(tester, 'Cuentas');
+      await tester.tap(find.byKey(const Key('new-account')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('account-email')), 'x@prueba.cl');
+      await tester.enterText(find.byKey(const Key('account-password')), 'corta');
+      await tester.tap(find.byKey(const Key('save-account')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('account-error')), findsOneWidget);
+      expect(find.text('La contraseña debe tener al menos 10 caracteres.'), findsOneWidget);
+      expect(find.text('x@prueba.cl'), findsOneWidget, reason: 'el formulario sigue abierto con lo escrito');
+      expect(admin.server.calledTo('POST', '/api/admin/users').single.body, {'email': 'x@prueba.cl', 'role': 'trainer', 'password': 'corta'});
+    });
+
+    testWidgets('cuentas: cambia el rol y bloquea avisando que se cierran las sesiones; la API impide tocar la cuenta propia', (tester) async {
+      final admin = await openAdmin(tester);
+      final server = admin.server;
+      await openAdminTab(tester, 'Cuentas');
+      await menuAction(tester, 'account-actions-u-2', 'Cambiar rol');
+      expect(find.textContaining('se cierran sus sesiones abiertas'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('role-option-nutritionist')));
+      await tester.pumpAndSettle();
+      expect(server.calledTo('PATCH', '/api/admin/users/u-2').single.body, {'role': 'nutritionist'});
+      expect(find.text('Rol cambiado a Nutricionista. Sus sesiones abiertas se cerraron.'), findsOneWidget);
+      await menuAction(tester, 'account-actions-u-3', 'Bloquear');
+      expect(find.textContaining('no podrá iniciar sesión'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('confirm-block')));
+      await tester.pumpAndSettle();
+      expect(server.calledTo('PATCH', '/api/admin/users/u-3').single.body, {'status': 'blocked'});
+      expect(find.byKey(const Key('account-status-u-3')), findsOneWidget);
+      await menuAction(tester, 'account-actions-u-4', 'Desbloquear');
+      expect(server.calledTo('PATCH', '/api/admin/users/u-4').single.body, {'status': 'active'});
+      expect(find.byKey(const Key('account-status-u-4')), findsNothing);
+      await menuAction(tester, 'account-actions-u-1', 'Bloquear');
+      await tester.tap(find.byKey(const Key('confirm-block')));
+      await tester.pumpAndSettle();
+      expect(find.text('Nadie puede modificar sus propios privilegios.'), findsOneWidget);
+    });
+
+    testWidgets('auditoría (CU-28): muestra quién hizo qué y filtra por entidad, actor y acción; se abre desde una cuenta', (tester) async {
+      final admin = await openAdmin(tester, events: [
+        event(1, 'user.registered', 'user', 'u-3', detail: {'consents': ['datos_corporales', 'datos_nutricionales']}),
+        event(2, 'template.approved', 'template', 't-12345678-aaaa', actorId: 'u-2', actorRole: 'trainer', version: 2),
+        event(3, 'exercise.created', 'exercise', 'e-12345678-bbbb', actorId: 'u-2', actorRole: 'trainer', version: 1),
+      ]);
+      final server = admin.server;
+      await openAdminTab(tester, 'Auditoría');
+      expect(server.calledTo('GET', '/api/admin/audit').single.query, {'limit': '100'});
+      expect(find.text('Rutina del catálogo aprobada'), findsOneWidget);
+      expect(find.textContaining('Por preparador@prueba.cl (Preparador físico)'), findsNWidgets(2));
+      expect(find.textContaining('Por Sistema\nCuenta ana@prueba.cl\nconsentimientos: datos_corporales, datos_nutricionales'), findsOneWidget);
+      expect(find.textContaining('Rutina del catálogo t-123456, versión 2'), findsOneWidget);
+      await chooseOption(tester, 'audit-entity-type', 'Rutina del catálogo');
+      expect(server.calledTo('GET', '/api/admin/audit').last.query, {'entityType': 'template', 'limit': '100'});
+      expect(find.text('Ejercicio creado'), findsNothing);
+      await chooseOption(tester, 'audit-entity-type', 'Todas');
+      await menuAction(tester, 'audit-event-menu-3', 'Solo quien actuó');
+      expect(server.calledTo('GET', '/api/admin/audit').last.query, {'actorId': 'u-2', 'limit': '100'});
+      expect(find.text('Cuenta registrada'), findsNothing);
+      await menuAction(tester, 'audit-event-menu-2', 'Solo esta acción');
+      expect(server.calledTo('GET', '/api/admin/audit').last.query, {'actorId': 'u-2', 'action': 'template.approved', 'limit': '100'});
+      expect(find.text('Ejercicio creado'), findsNothing);
+      await tester.tap(find.descendant(of: find.byKey(const Key('audit-action-chip')), matching: find.byType(Icon)).last);
+      await tester.pumpAndSettle();
+      expect(server.calledTo('GET', '/api/admin/audit').last.query, {'actorId': 'u-2', 'limit': '100'});
+      await openAdminTab(tester, 'Cuentas');
+      await menuAction(tester, 'account-actions-u-3', 'Ver en la auditoría');
+      expect(server.calledTo('GET', '/api/admin/audit').last.query, {'entityType': 'user', 'entityId': 'u-3', 'limit': '100'}, reason: 'empieza con el filtro de esa cuenta');
+      expect(find.text('Cuenta: ana@prueba.cl'), findsOneWidget);
+      expect(find.text('Cuenta registrada'), findsOneWidget);
+      expect(find.text('Rutina del catálogo aprobada'), findsNothing);
     });
 
   });

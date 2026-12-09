@@ -39,6 +39,7 @@ const activityLabels = {
   'intenso': 'Intenso (6 o 7 días por semana)',
 };
 /// Las cinco comidas de cada día de una pauta, en orden.
+const roleLabels = {'user': 'Participante', 'trainer': 'Preparador físico', 'nutritionist': 'Nutricionista', 'admin': 'Administración'};
 const mealLabels = {'desayuno': 'Desayuno', 'colacion': 'Colación', 'almuerzo': 'Almuerzo', 'once': 'Once', 'cena': 'Cena'};
 const dayInitials = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 const muscleGroupIcons = {
