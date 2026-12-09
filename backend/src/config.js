@@ -15,6 +15,9 @@ export function loadConfig(env = process.env, overrides = {}) {
   if (jwtSecret.length < 32) throw new Error('JWT_SECRET es obligatorio en producción y debe tener al menos 32 caracteres.');
   const pseudonymSecret = env.PSEUDONYM_SECRET ?? (production ? '' : createHmac('sha256', jwtSecret).update('seudonimos').digest('hex'));
   if (pseudonymSecret.length < 32) throw new Error('PSEUDONYM_SECRET es obligatorio en producción y debe tener al menos 32 caracteres.');
+  // En producción la base es PostgreSQL gestionado: la base en proceso (PGlite) escribe en el disco del contenedor, que en Render
+  // se borra con cada despliegue, y se perderían los datos del piloto.
+  if (production && !env.DATABASE_URL) throw new Error('DATABASE_URL es obligatoria en producción: el disco del servicio no es persistente.');
   const dataDir = env.FITGOAL_DATA_DIR ?? 'data/pgdata';
   const dataKey = dataKeyFrom(env, production, jwtSecret, dataDir);
   const list = value => (value ? value.split(',').map(item => item.trim()).filter(Boolean) : null);
@@ -31,6 +34,8 @@ export function loadConfig(env = process.env, overrides = {}) {
     corsOrigins: list(env.CORS_ORIGIN),
     trustProxy: env.TRUST_PROXY === '1',
     timezone: env.FITGOAL_TIMEZONE ?? 'America/Santiago',
+    // Commit desplegado (Render lo entrega en RENDER_GIT_COMMIT): /health lo informa y la prueba de humo del despliegue lo compara.
+    version: (env.RENDER_GIT_COMMIT ?? env.FITGOAL_VERSION ?? '').slice(0, 7) || null,
     policyVersion: POLICY_VERSION,
     accessTokenSeconds: 15 * 60,
     refreshTokenDays: 7,

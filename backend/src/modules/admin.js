@@ -14,6 +14,24 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const userRow = row => ({ id: row.id, email: row.email.startsWith('eliminado-') ? null : row.email, role: row.role, status: row.status, isFictitious: row.is_fictitious, enrolledAt: row.enrolled_at, createdAt: row.created_at });
 
 /**
+ * Crea una cuenta de preparador, nutricionista o administrador y lo registra en la auditoría. La usan la ruta de administración
+ * y la consola del servidor (src/create-account.js), que crea la primera cuenta de administración de un ambiente nuevo (sin actor).
+ */
+export async function createStaffAccount(db, { email: rawEmail, password, role, actor = null, at = new Date(), via = 'api' }) {
+  const email = normalizeEmail(rawEmail);
+  if (!STAFF_ROLES.includes(role)) fail(400, 'INVALID_ROLE', 'Las cuentas creadas por administración son de preparador, nutricionista o administrador; los participantes se registran solos.');
+  const passwordError = validatePassword(password, email);
+  if (!EMAIL.test(email) || passwordError) fail(400, 'INVALID_USER', passwordError ?? 'Ingresa un correo válido.');
+  const passwordHash = await hashPassword(password);
+  return db.transaction(async tx => {
+    if ((await tx.query('SELECT 1 FROM users WHERE lower(email) = $1', [email])).rowCount) fail(409, 'EMAIL_IN_USE', 'Ya existe una cuenta con ese correo.');
+    const inserted = (await tx.query('INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING *', [email, passwordHash, role])).rows[0];
+    await audit(tx, at, { actor, action: 'user.created', entityType: 'user', entityId: inserted.id, detail: via === 'api' ? { role } : { role, via } });
+    return inserted;
+  });
+}
+
+/**
  * Aplica los plazos de conservación de la política de datos. Solo elimina cuentas de participantes reales, activas y sin
  * solicitudes de derechos abiertas. La última sesión de cada persona se conserva: de ella sale su fecha de última actividad.
  */
@@ -80,18 +98,7 @@ export function adminRouter(ctx) {
   });
 
   router.post('/admin/users', admin, async (req, res) => {
-    const { password, role } = req.body ?? {};
-    const email = normalizeEmail(req.body?.email);
-    if (!STAFF_ROLES.includes(role)) fail(400, 'INVALID_ROLE', 'Las cuentas creadas por administración son de preparador, nutricionista o administrador; los participantes se registran solos.');
-    const passwordError = validatePassword(password, email);
-    if (!EMAIL.test(email) || passwordError) fail(400, 'INVALID_USER', passwordError ?? 'Ingresa un correo válido.');
-    const passwordHash = await hashPassword(password);
-    const user = await db.transaction(async tx => {
-      if ((await tx.query('SELECT 1 FROM users WHERE lower(email) = $1', [email])).rowCount) fail(409, 'EMAIL_IN_USE', 'Ya existe una cuenta con ese correo.');
-      const inserted = (await tx.query('INSERT INTO users (email, password_hash, role) VALUES ($1, $2, $3) RETURNING *', [email, passwordHash, role])).rows[0];
-      await audit(tx, now(), { actor: req.auth, action: 'user.created', entityType: 'user', entityId: inserted.id, detail: { role } });
-      return inserted;
-    });
+    const user = await createStaffAccount(db, { email: req.body?.email, password: req.body?.password, role: req.body?.role, actor: req.auth, at: now() });
     res.status(201).json({ user: userRow(user) });
   });
 

@@ -1,0 +1,3 @@
+# Los scripts del contenedor de respaldo corren en Linux: siempre con fin de línea LF, también en una copia de trabajo de Windows.
+*.sh text eol=lf
+Dockerfile text eol=lf

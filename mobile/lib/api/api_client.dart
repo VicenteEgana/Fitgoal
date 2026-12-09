@@ -6,10 +6,14 @@ import 'package:http/http.dart' as http;
 
 import 'token_store.dart';
 
-const apiBaseUrl = String.fromEnvironment(
+const _configuredApiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
   defaultValue: 'http://127.0.0.1:3000',
 );
+
+/// Dirección de la API. Vacía (`--dart-define=API_BASE_URL=`) en la compilación web que sirve la propia API, como la imagen
+/// del piloto: la app usa entonces el mismo origen de la página, sin compilarla de nuevo para cada dirección.
+String get apiBaseUrl => _configuredApiBaseUrl.isEmpty ? Uri.base.origin : _configuredApiBaseUrl;
 
 /// Permite registrar cuentas de demostración (datos ficticios). Se activa solo en compilaciones de demostración.
 const demoMode = bool.fromEnvironment('DEMO_MODE', defaultValue: false);

@@ -65,3 +65,131 @@ jobs:
         run: flutter analyze
       - name: Pruebas de la app
         run: flutter test
+
+  api-postgres:
+    name: API con PostgreSQL 18
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # La misma suite de la API, ahora con el controlador `pg` contra un PostgreSQL 18 real, como en el piloto.
+    # Cada contexto de prueba usa su propio esquema (test/helpers.js).
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: fitgoal
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/fitgoal
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+        working-directory: backend
+      - name: Pruebas de la API (PostgreSQL 18)
+        run: npm test
+        working-directory: backend
+
+  respaldo:
+    name: Ensayo de respaldo y restauración
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Ensaya en cada cambio lo que hará el job diario en Render: copia cifrada, restauración en una base nueva,
+    # conteos iguales y reaplicación de eliminaciones. Usa una carpeta como destino en lugar del almacenamiento S3.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: fitgoal
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/fitgoal
+      RESTORED_URL: postgres://postgres:postgres@localhost:5432/restaurada
+      DATA_ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000001'
+      JWT_SECRET: secreto-de-ensayo-de-la-integracion-continua
+      PSEUDONYM_SECRET: seudonimos-de-ensayo-de-la-integracion-continua
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+        working-directory: backend
+      - name: Base con el modelo y datos de demostración
+        working-directory: backend
+        run: |
+          node --input-type=module -e "
+            import { loadConfig } from './src/config.js';
+            import { createDatabase, migrate } from './src/db.js';
+            import { seedDemo, seedDemoHistory } from './src/seed/demo.js';
+            const config = loadConfig();
+            const db = await createDatabase({ databaseUrl: config.databaseUrl });
+            await migrate(db);
+            await seedDemo(db, config);
+            await seedDemoHistory(db, config);
+            await db.close();"
+      - name: Imagen del respaldo
+        run: docker build -t fitgoal-respaldo ops/respaldo
+      - name: Respaldo cifrado
+        run: |
+          mkdir -m 777 "$RUNNER_TEMP/respaldos"
+          docker run --rm --network host -v "$RUNNER_TEMP/respaldos:/respaldos"             -e DATABASE_URL -e BACKUP_PASSPHRASE=frase-de-ensayo -e BACKUP_REMOTE=/respaldos fitgoal-respaldo
+          ls -l "$RUNNER_TEMP/respaldos/diarios"
+      - name: Restauración en una base nueva
+        run: |
+          docker run --rm --network host fitgoal-respaldo psql "$DATABASE_URL" -c 'CREATE DATABASE restaurada'
+          docker run --rm --network host -v "$RUNNER_TEMP/respaldos:/respaldos"             -e TARGET_DATABASE_URL="$RESTORED_URL" -e BACKUP_PASSPHRASE=frase-de-ensayo -e BACKUP_REMOTE=/respaldos fitgoal-respaldo restaurar.sh
+      - name: Los conteos coinciden y no hay eliminaciones pendientes
+        working-directory: backend
+        run: |
+          count() { docker run --rm --network host fitgoal-respaldo psql "$1" -Atc "
+            SELECT (SELECT count(*) FROM users) || '/' || (SELECT count(*) FROM profile_versions) || '/' || (SELECT count(*) FROM user_plans)
+              || '/' || (SELECT count(*) FROM consents) || '/' || (SELECT count(*) FROM routine_templates) || '/' || (SELECT count(*) FROM audit_log)"; }
+          original=$(count "$DATABASE_URL"); restored=$(count "$RESTORED_URL")
+          echo "original $original · restaurada $restored"
+          test "$original" = "$restored"
+          # La referencia va primero: en «A=x B=$A», bash ya ve el valor nuevo de A.
+          REFERENCE_DATABASE_URL="$DATABASE_URL" DATABASE_URL="$RESTORED_URL" npm run reaplicar-eliminaciones | tee reaplicacion.txt
+          grep -q 'Cuentas eliminadas: 0 · bloqueadas: 0 · consentimientos copiados: 0 · finalidades borradas: 0' reaplicacion.txt
+
+  despliegue:
+    name: Despliegue al piloto
+    # Solo con un cambio en master y todas las pruebas aprobadas. Sin el enlace de despliegue configurado, no hace nada.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: [api, app, api-postgres, respaldo]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: piloto
+    env:
+      DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      PILOT_URL: ${{ vars.PILOT_URL }}
+    steps:
+      - name: Enlace de despliegue de Render
+        if: env.DEPLOY_HOOK != ''
+        run: curl --fail --silent --show-error -X POST "$DEPLOY_HOOK" > /dev/null
+      - name: Prueba de humo (la versión desplegada responde en /health)
+        if: env.DEPLOY_HOOK != '' && env.PILOT_URL != ''
+        run: |
+          expected="${GITHUB_SHA::7}"
+          for attempt in $(seq 1 60); do
+            body=$(curl --silent --max-time 10 "$PILOT_URL/health" || true)
+            if echo "$body" | grep -q "\"version\":\"$expected\"" && echo "$body" | grep -q '"database":"up"'; then
+              echo "Versión $expected en línea: $body"
+              test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$PILOT_URL/api/profiles/me")" = 401
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "La versión $expected no apareció en 20 minutos. Última respuesta: $body"
+          exit 1
