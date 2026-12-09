@@ -309,7 +309,7 @@ class RulesTab extends StatelessWidget {
     final created = await Navigator.push<Map<String, dynamic>>(context, MaterialPageRoute(builder: (_) => editor!(latest)));
     if (created == null) return;
     await reload();
-    if (context.mounted) showMessage(context, 'Reglas guardadas como borrador (versión ${created['version']}). Apruébalas para que orienten las recomendaciones.');
+    if (context.mounted) showMessage(context, 'Reglas guardadas como borrador (versión ${created['version']}). Apruébalas para que entren en vigencia.');
   }
 
   @override

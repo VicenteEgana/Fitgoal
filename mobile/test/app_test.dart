@@ -1876,7 +1876,7 @@ void main() {
           'safety': {'adjustObjective': {'bajo_peso': {'bajar': 'subir'}}, 'avoidHighImpact': ['sobrepeso', 'obesidad'], 'notices': {'obesidad': 'Empieza con bajo impacto.'}},
         },
       });
-      expect(find.text('Reglas guardadas como borrador (versión 3). Apruébalas para que orienten las recomendaciones.'), findsOneWidget);
+      expect(find.text('Reglas guardadas como borrador (versión 3). Apruébalas para que entren en vigencia.'), findsOneWidget);
       expect(find.text('Reglas de entrenamiento · versión 3'), findsOneWidget);
       await press(tester, find.byKey(const Key('approve-rules-r-new-3')));
       await tester.pumpAndSettle();
@@ -2054,28 +2054,65 @@ void main() {
   });
 
   group('Catálogo de la nutricionista: aprueba una vez, para todas las personas (RF005)', () {
-    Future<FakeServer> openNutritionCatalog(WidgetTester tester) async {
-      var status = 'draft';
-      Map<String, dynamic> plan() => {...mealPlanSummary('mediterranea'), 'version': 2, 'name': 'Mediterránea', 'status': status};
-      final server = FakeServer()
-        ..on('POST', '/api/auth/login', (_, _) => session('nutritionist'))
-        ..on('GET', '/api/catalog/meal-plans', (_, _) => {'mealPlans': [plan(), {...mealPlanSummary('vegetariana'), 'name': 'Vegetariana'}]})
-        ..on('GET', '/api/catalog/meal-plans/mp-mediterranea', (_, _) => {'mealPlan': {
-          ...plan(), 'pendingFoods': status == 'draft' ? ['mote'] : <String>[], 'weekAverage': {'kcal': 2000, 'percent': {'protein': 21, 'carbs': 46, 'fat': 33}},
-          'days': [mealDay(1, 'Lunes')],
-        }})
-        ..on('POST', '/api/catalog/meal-plans/mp-mediterranea/approve', (_, _) { status = 'approved'; return {'mealPlan': {'id': 'mp-mediterranea', 'status': 'approved'}}; })
-        ..get('/api/catalog/foods', {'foods': [
+    const nutritionRules = {
+      'activityFactors': {'sedentario': 1.2, 'ligero': 1.375, 'moderado': 1.55, 'intenso': 1.725},
+      'objectiveAdjustments': {'bajar': -20, 'mantener': 0, 'subir': 10},
+      'maxDeficitKcal': 750,
+      'minimumKcal': {'femenino': 1200, 'masculino': 1500},
+      'safety': {'adjustObjective': {'bajo_peso': {'bajar': 'mantener'}}, 'notices': {'bajo_peso': 'Con bajo peso no se recomienda comer en déficit.'}},
+    };
+
+    Future<FakeServer> openNutritionCatalog(WidgetTester tester, {List<Map<String, dynamic>>? mealPlans, List<Map<String, dynamic>>? rules}) async {
+      final server = FakeServer()..on('POST', '/api/auth/login', (_, _) => session('nutritionist'));
+      Map<String, dynamic> item(int dayNo, String meal, String food, String name, num grams, {String status = 'approved'}) =>
+          {'dayNo': dayNo, 'meal': meal, 'position': 1, 'food': food, 'name': name, 'category': 'cereales', 'grams': grams, 'status': status};
+      FakeCatalog(
+        server,
+        mealPlans: mealPlans ?? [{...mealPlanSummary('mediterranea'), 'version': 2, 'name': 'Mediterránea', 'status': 'draft'}, {...mealPlanSummary('vegetariana'), 'name': 'Vegetariana'}],
+        mealPlanDetails: {'mp-mediterranea': {
+          'pendingFoods': ['mote'], 'weekAverage': {'kcal': 2000, 'percent': {'protein': 21, 'carbs': 46, 'fat': 33}}, 'days': [mealDay(1, 'Lunes')],
+          'items': [
+            item(1, 'desayuno', 'arroz-blanco', 'Arroz blanco cocido', 60),
+            item(1, 'almuerzo', 'mote', 'Mote de trigo cocido', 130, status: 'draft'),
+            item(2, 'cena', 'arroz-blanco', 'Arroz blanco cocido', 12.5),
+          ],
+        }},
+        foods: [
           {'id': 'f-1', 'code': 'mote', 'name': 'Mote de trigo cocido', 'category': 'cereales', 'kcal100g': 110, 'protein100g': 3.5, 'carbs100g': 23, 'fat100g': 0.6, 'unitName': 'taza', 'unitGrams': 160, 'status': 'draft'},
           {'id': 'f-2', 'code': 'arroz-blanco', 'name': 'Arroz blanco cocido', 'category': 'cereales', 'kcal100g': 130, 'protein100g': 2.7, 'carbs100g': 28.2, 'fat100g': 0.3, 'unitName': null, 'unitGrams': null, 'status': 'approved'},
-        ]})
-        ..get('/api/catalog/rules', {'rules': [
-          {'id': 'n-1', 'domain': 'nutricion', 'version': 1, 'status': 'approved', 'changeNote': 'Reglas nutricionales de demostración'},
+          {'id': 'f-3', 'code': 'pan-integral', 'name': 'Pan integral de molde', 'category': 'cereales', 'kcal100g': 250, 'protein100g': 9, 'carbs100g': 43, 'fat100g': 3.5, 'unitName': 'rebanada', 'unitGrams': 30, 'status': 'approved'},
+          {'id': 'f-4', 'code': 'manzana', 'name': 'Manzana', 'category': 'frutas', 'kcal100g': 52, 'protein100g': 0.3, 'carbs100g': 14, 'fat100g': 0.2, 'unitName': 'unidad', 'unitGrams': 150, 'status': 'approved'},
+        ],
+        rules: rules ?? [
+          {'id': 'n-1', 'domain': 'nutricion', 'version': 1, 'status': 'approved', 'changeNote': 'Reglas nutricionales de demostración', 'content': nutritionRules},
           {'id': 'r-1', 'domain': 'entrenamiento', 'version': 1, 'status': 'approved', 'changeNote': null},
-        ]});
+        ],
+      );
       await pumpApp(tester, server);
       await signIn(tester, email: 'nutricionista@prueba.cl');
       return server;
+    }
+
+    Future<void> choose(WidgetTester tester, String key, String option) async {
+      await press(tester, find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(option).last);
+      await tester.pumpAndSettle();
+    }
+
+    /// Cierra el teclado: con un campo enfocado, la lista vuelve a mostrarlo y no deja llegar a lo que está más abajo.
+    Future<void> hideKeyboard(WidgetTester tester) async {
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+    }
+
+    /// Agrega un alimento a una comida del día visible, desde el selector.
+    Future<void> addFood(WidgetTester tester, String meal, String code) async {
+      await press(tester, find.byKey(Key('add-food-$meal')));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.byKey(Key('pick-food-$code')), 120, scrollable: find.descendant(of: find.byType(AlertDialog), matching: find.byType(Scrollable)).first);
+      await tester.tap(find.byKey(Key('pick-food-$code')));
+      await tester.pumpAndSettle();
     }
 
     testWidgets('revisa una pauta en borrador, ve los alimentos pendientes y la aprueba', (tester) async {
@@ -2109,7 +2146,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Reglas nutricionales · versión 1'), findsOneWidget);
       expect(find.textContaining('Reglas de entrenamiento'), findsNothing);
-      expect(find.byKey(const Key('new-rules')), findsNothing, reason: 'la nutricionista aún no redacta reglas en la app');
+      expect(find.byKey(const Key('new-rules')), findsOneWidget, reason: 'la nutricionista redacta versiones nuevas de sus reglas');
     });
 
     testWidgets('crea un alimento en borrador con su composición y medida casera', (tester) async {
@@ -2133,6 +2170,155 @@ void main() {
         'code': 'porotos-granados', 'name': 'Porotos granados', 'category': 'cereales', 'kcal100g': 120.0, 'protein100g': 7.5, 'carbs100g': 21.0, 'fat100g': 0.8, 'unitName': 'taza', 'unitGrams': 200.0,
       });
       expect(find.textContaining('Alimento guardado como borrador'), findsOneWidget);
+    });
+
+    testWidgets('redacta una pauta de 7 días con alimentos aprobados y sus gramos, copia un día a los demás y queda pendiente de aprobación', (tester) async {
+      final server = await openNutritionCatalog(tester);
+      await tester.tap(find.byKey(const Key('new-meal-plan')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('meal-plan-name')), 'Vegetariana liviana');
+      await tester.enterText(find.byKey(const Key('meal-plan-code')), 'vegetariana-liviana');
+      await tester.enterText(find.byKey(const Key('meal-plan-summary')), 'Pauta vegetariana para 1.800 kcal.');
+      await tester.enterText(find.byKey(const Key('meal-plan-kcal')), '1800');
+      await hideKeyboard(tester);
+      await choose(tester, 'meal-plan-diet', 'Vegetariana');
+      await press(tester, find.byKey(const Key('add-food-desayuno')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('pick-food-mote')), findsNothing, reason: 'solo se ofrecen alimentos aprobados');
+      await tester.tap(find.byKey(const Key('pick-food-pan-integral')));
+      await tester.pumpAndSettle();
+      expect(find.text('30'), findsOneWidget, reason: 'se agrega con su medida casera');
+      await tester.enterText(find.byKey(const Key('grams-desayuno-1')), '60');
+      await hideKeyboard(tester);
+      await addFood(tester, 'colacion', 'manzana');
+      await addFood(tester, 'almuerzo', 'arroz-blanco');
+      await addFood(tester, 'once', 'pan-integral');
+      await addFood(tester, 'cena', 'arroz-blanco');
+      expect(find.textContaining('563 kcal'), findsOneWidget, reason: 'suma la energía del día con la composición de cada alimento');
+      await press(tester, find.byKey(const Key('copy-day')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Copiar a los demás días'));
+      await tester.pumpAndSettle();
+      await press(tester, find.byKey(const Key('meal-day-2')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('grams-almuerzo-1')), '120,5');
+      await hideKeyboard(tester);
+      await press(tester, find.byKey(const Key('save-meal-plan')));
+      await tester.pumpAndSettle();
+      expect(server.calledTo('POST', '/api/catalog/meal-plans').single.body, {
+        'code': 'vegetariana-liviana', 'name': 'Vegetariana liviana', 'summary': 'Pauta vegetariana para 1.800 kcal.', 'diet': 'vegetariana', 'referenceKcal': 1800,
+        'days': [
+          for (var day = 1; day <= 7; day++)
+            {'dayNo': day, 'meals': {
+              'desayuno': [{'food': 'pan-integral', 'grams': 60}], 'colacion': [{'food': 'manzana', 'grams': 150}],
+              'almuerzo': [{'food': 'arroz-blanco', 'grams': day == 2 ? 120.5 : 100}], 'once': [{'food': 'pan-integral', 'grams': 30}], 'cena': [{'food': 'arroz-blanco', 'grams': 100}],
+            }},
+        ],
+      });
+      expect(find.text('Pauta guardada como borrador (versión 1). Revísala y apruébala para publicarla.'), findsOneWidget);
+      expect(find.text('2 pautas esperan tu aprobación.'), findsOneWidget, reason: 'la pauta nueva queda entre las pendientes');
+      await press(tester, find.byKey(const Key('meal-plan-mp-new-3')));
+      await tester.pumpAndSettle();
+      await press(tester, find.byKey(const Key('approve-meal-plan')));
+      await tester.pumpAndSettle();
+      expect(server.calledTo('POST', '/api/catalog/meal-plans/mp-new-3/approve'), hasLength(1));
+      expect(find.text('1 pauta espera tu aprobación.'), findsOneWidget);
+    });
+
+    testWidgets('si la API rechaza la pauta, muestra su mensaje junto al botón y envía lo escrito sin validar por su cuenta', (tester) async {
+      final server = await openNutritionCatalog(tester);
+      server.on('POST', '/api/catalog/meal-plans', (_, _) => FakeResponse(400, error('INVALID_MEALS', 'Cada comida lleva entre 1 y 12 alimentos.')));
+      await tester.tap(find.byKey(const Key('new-meal-plan')));
+      await tester.pumpAndSettle();
+      await press(tester, find.byKey(const Key('save-meal-plan')));
+      await tester.pumpAndSettle();
+      expect(find.text('Cada comida lleva entre 1 y 12 alimentos.'), findsOneWidget);
+      expect(find.byKey(const Key('save-meal-plan')).hitTestable(), findsOneWidget);
+      final body = server.calledTo('POST', '/api/catalog/meal-plans').single.body!;
+      expect(body['referenceKcal'], 2000);
+      expect((body['days'] as List).first, {'dayNo': 1, 'meals': {'desayuno': <Object>[], 'colacion': <Object>[], 'almuerzo': <Object>[], 'once': <Object>[], 'cena': <Object>[]}});
+    });
+
+    testWidgets('una pauta sirve de base para una versión nueva con sus gramos tal como se escribieron', (tester) async {
+      final server = await openNutritionCatalog(tester);
+      await press(tester, find.byKey(const Key('meal-plan-mp-mediterranea')));
+      await tester.pumpAndSettle();
+      await press(tester, find.byKey(const Key('copy-meal-plan')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('meal-plan-seed-note')), findsOneWidget);
+      expect(find.text('pauta-mediterranea'), findsOneWidget);
+      await reveal(tester, find.byKey(const Key('grams-almuerzo-1')));
+      expect(find.textContaining('alimento sin aprobar'), findsOneWidget, reason: 'avisa el alimento que falta aprobar');
+      await press(tester, find.byKey(const Key('meal-day-2')));
+      await tester.pumpAndSettle();
+      await reveal(tester, find.byKey(const Key('grams-cena-1')));
+      expect(find.text('12,5'), findsOneWidget);
+      await press(tester, find.byKey(const Key('save-meal-plan')));
+      await tester.pumpAndSettle();
+      final body = server.calledTo('POST', '/api/catalog/meal-plans').single.body!;
+      expect([body['code'], body['name'], body['diet'], body['referenceKcal']], ['pauta-mediterranea', 'Mediterránea', 'mediterranea', 2000]);
+      final days = (body['days'] as List).cast<Map<String, dynamic>>();
+      expect(days[0]['meals'], {'desayuno': [{'food': 'arroz-blanco', 'grams': 60}], 'colacion': <Object>[], 'almuerzo': [{'food': 'mote', 'grams': 130}], 'once': <Object>[], 'cena': <Object>[]});
+      expect(days[1]['meals']['cena'], [{'food': 'arroz-blanco', 'grams': 12.5}]);
+      expect(find.text('Pauta guardada como borrador (versión 3). Revísala y apruébala para publicarla.'), findsOneWidget);
+      expect(find.text('2 pautas esperan tu aprobación.'), findsOneWidget, reason: 'vuelve a la lista actualizada');
+    });
+
+    testWidgets('reglas: crea una versión nueva de las nutricionales a partir de la vigente y la aprueba', (tester) async {
+      final server = await openNutritionCatalog(tester);
+      await tester.tap(find.text('Reglas'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Bajar -20 %, Mantener 0 %, Subir 10 % · déficit hasta 750 kcal · mínimo 1.200 y 1.500 kcal'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('new-rules')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Parte de la versión 1 (vigente)'), findsOneWidget);
+      expect(find.text('1,375'), findsOneWidget, reason: 'muestra los valores de la versión de la que parte');
+      await tester.enterText(find.byKey(const Key('rules-note')), 'Déficit más suave');
+      await tester.enterText(find.byKey(const Key('adjustment-bajar')), '-15');
+      await tester.enterText(find.byKey(const Key('max-deficit')), '');
+      await hideKeyboard(tester);
+      await press(tester, find.byKey(const Key('safety-obesidad')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('avoid-impact-obesidad')), findsNothing, reason: 'el alto impacto es de entrenamiento');
+      await choose(tester, 'adjust-obesidad-subir', 'Mantener peso');
+      await press(tester, find.byKey(const Key('save-rules')));
+      await tester.pumpAndSettle();
+      expect(server.calledTo('POST', '/api/catalog/rules').single.body, {
+        'domain': 'nutricion', 'changeNote': 'Déficit más suave', 'content': {
+          'activityFactors': {'sedentario': 1.2, 'ligero': 1.375, 'moderado': 1.55, 'intenso': 1.725},
+          'objectiveAdjustments': {'bajar': -15, 'mantener': 0, 'subir': 10},
+          'minimumKcal': {'femenino': 1200, 'masculino': 1500},
+          'safety': {'adjustObjective': {'bajo_peso': {'bajar': 'mantener'}, 'obesidad': {'subir': 'mantener'}}, 'notices': {'bajo_peso': 'Con bajo peso no se recomienda comer en déficit.'}},
+        },
+      });
+      expect(find.text('Reglas guardadas como borrador (versión 2). Apruébalas para que entren en vigencia.'), findsOneWidget);
+      await press(tester, find.byKey(const Key('approve-rules-r-new-3')));
+      await tester.pumpAndSettle();
+      expect(server.calledTo('POST', '/api/catalog/rules/r-new-3/approve'), hasLength(1));
+      expect(find.text('Reglas nutricionales · versión 1'), findsOneWidget);
+    });
+
+    testWidgets('con el catálogo vacío invita a crear la primera pauta y las primeras reglas, y muestra el error de la API', (tester) async {
+      final server = await openNutritionCatalog(tester, mealPlans: [], rules: []);
+      expect(find.text('Aún no hay pautas en el catálogo'), findsOneWidget);
+      server.on('POST', '/api/catalog/rules', (_, _) => FakeResponse(400, error('INVALID_RULES', 'Indica un factor de actividad entre 1 y 2,5 para cada nivel: sedentario, ligero, moderado, intenso.')));
+      await tester.tap(find.text('Reglas'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('rules-empty')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('new-rules')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Es la primera versión de las reglas nutricionales'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('activity-moderado')), 'uno coma cinco');
+      await hideKeyboard(tester);
+      await press(tester, find.byKey(const Key('save-rules')));
+      await tester.pumpAndSettle();
+      expect(find.text('Indica un factor de actividad entre 1 y 2,5 para cada nivel: sedentario, ligero, moderado, intenso.'), findsOneWidget);
+      expect(server.calledTo('POST', '/api/catalog/rules').single.body!['content'], {
+        'activityFactors': {'sedentario': null, 'ligero': null, 'moderado': null, 'intenso': null},
+        'objectiveAdjustments': {'bajar': null, 'mantener': null, 'subir': null},
+        'minimumKcal': {'femenino': null, 'masculino': null},
+      }, reason: 'lo que no es un número viaja vacío y la API dice qué falta');
+      expect(find.byKey(const Key('save-rules')).hitTestable(), findsOneWidget);
     });
   });
 

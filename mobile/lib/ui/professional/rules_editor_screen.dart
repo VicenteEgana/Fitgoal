@@ -71,15 +71,7 @@ class _TrainingRulesEditorScreenState extends State<TrainingRulesEditorScreen> {
   late final Map<String, List<String>> _focus = {
     for (final objective in objectiveLabels.keys) objective: [...(((_content['focusGroups'] as Map?)?[objective] as List?) ?? const []).cast<String>()],
   };
-  late final Map<String, dynamic> _safety = Map<String, dynamic>.from((_content['safety'] as Map?) ?? const {});
-  late final Set<String> _avoidHighImpact = {...((_safety['avoidHighImpact'] as List?) ?? const []).cast<String>()};
-  late final Map<String, Map<String, String>> _adjust = {
-    for (final category in bmiLabels.keys)
-      category: {...(((_safety['adjustObjective'] as Map?)?[category] as Map?) ?? const {}).cast<String, String>()},
-  };
-  late final Map<String, TextEditingController> _notices = {
-    for (final category in bmiLabels.keys) category: TextEditingController(text: ((_safety['notices'] as Map?)?[category] as String?) ?? ''),
-  };
+  late final _safety = _SafetyDraft(_content['safety']);
   String? _error;
   bool _busy = false;
   final _errorKey = GlobalKey();
@@ -90,9 +82,7 @@ class _TrainingRulesEditorScreenState extends State<TrainingRulesEditorScreen> {
     for (final rule in _splitRules) {
       rule.reason.dispose();
     }
-    for (final controller in _notices.values) {
-      controller.dispose();
-    }
+    _safety.dispose();
     super.dispose();
   }
 
@@ -132,28 +122,13 @@ class _TrainingRulesEditorScreenState extends State<TrainingRulesEditorScreen> {
     return matrix;
   }
 
-  Map<String, dynamic>? _safetyJson() {
-    final adjust = {for (final MapEntry(key: category, value: changes) in _adjust.entries) if (changes.isNotEmpty) category: changes};
-    final notices = {for (final MapEntry(key: category, value: controller) in _notices.entries) if (controller.text.trim().isNotEmpty) category: controller.text.trim()};
-    final safety = <String, dynamic>{
-      ..._safety,
-      'adjustObjective': adjust,
-      'avoidHighImpact': [for (final category in bmiLabels.keys) if (_avoidHighImpact.contains(category)) category],
-      'notices': notices,
-    };
-    if (adjust.isEmpty) safety.remove('adjustObjective');
-    if (_avoidHighImpact.isEmpty) safety.remove('avoidHighImpact');
-    if (notices.isEmpty) safety.remove('notices');
-    return safety.isEmpty ? null : safety;
-  }
-
   Future<void> _save() async {
     final content = <String, dynamic>{
       ..._content,
       'matrix': _matrixJson(),
       'splitRules': [for (final rule in _splitRules) rule.toJson()],
       'focusGroups': _focus,
-      'safety': _safetyJson(),
+      'safety': _safety.toJson(highImpact: true),
     };
     if (_splitRules.isEmpty) content.remove('splitRules');
     if (content['safety'] == null) content.remove('safety');
@@ -219,14 +194,8 @@ class _TrainingRulesEditorScreenState extends State<TrainingRulesEditorScreen> {
     );
   }
 
-  Widget _dropdown<T>(String key, String label, T value, Map<T, String> options, ValueChanged<T> onChanged) => DropdownButtonFormField<T>(
-    key: Key(key),
-    isExpanded: true,
-    initialValue: value,
-    decoration: InputDecoration(labelText: label, isDense: true),
-    items: [for (final entry in options.entries) DropdownMenuItem(value: entry.key, child: Text(entry.value, overflow: TextOverflow.ellipsis))],
-    onChanged: (value) => _changed(() => onChanged(value as T)),
-  );
+  Widget _dropdown<T>(String key, String label, T value, Map<T, String> options, ValueChanged<T> onChanged) =>
+      _dropdownField<T>(key, label, value, options, (value) => _changed(() => onChanged(value)));
 
   Widget _splitSection() {
     final days = <int?, String>{null: 'Cualquiera', for (var day = 1; day <= 7; day++) day: '$day'};
@@ -321,57 +290,6 @@ class _TrainingRulesEditorScreenState extends State<TrainingRulesEditorScreen> {
     ],
   );
 
-  Widget _safetySection() => SectionCard(
-    key: const Key('rules-safety'),
-    title: 'Seguridad según el IMC',
-    subtitle: 'Opcional: cambia el objetivo con que se recomienda, evita ejercicios de alto impacto y agrega una orientación.',
-    children: [
-      for (final category in bmiLabels.keys)
-        ExpansionTile(
-          key: Key('safety-$category'),
-          tilePadding: EdgeInsets.zero,
-          childrenPadding: const EdgeInsets.only(bottom: 12),
-          expandedCrossAxisAlignment: CrossAxisAlignment.start,
-          maintainState: true,
-          title: Text(bmiCategoryLabels[category]!),
-          subtitle: Text([
-            for (final MapEntry(key: from, value: to) in _adjust[category]!.entries) '${objectiveLabels[from]} → ${objectiveLabels[to]!.toLowerCase()}',
-            if (_avoidHighImpact.contains(category)) 'sin alto impacto',
-            if (_notices[category]!.text.trim().isNotEmpty) 'con orientación',
-          ].join(' · ').ifEmpty('Sin ajustes')),
-          children: [
-            SwitchListTile(
-              key: Key('avoid-impact-$category'),
-              contentPadding: EdgeInsets.zero,
-              title: const Text('No sugerir ejercicios de alto impacto'),
-              value: _avoidHighImpact.contains(category),
-              onChanged: (value) => _changed(() => value ? _avoidHighImpact.add(category) : _avoidHighImpact.remove(category)),
-            ),
-            for (final MapEntry(key: objective, value: objectiveLabel) in objectiveLabels.entries)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: _dropdown<String?>(
-                  'adjust-$category-$objective',
-                  'Si quiere ${objectiveLabel.toLowerCase()}, se recomienda para',
-                  _adjust[category]![objective],
-                  {null: 'El mismo objetivo', for (final MapEntry(key: other, value: otherLabel) in objectiveLabels.entries) if (other != objective) other: otherLabel},
-                  (value) => value == null ? _adjust[category]!.remove(objective) : _adjust[category]![objective] = value,
-                ),
-              ),
-            TextField(
-              key: Key('notice-$category'),
-              controller: _notices[category],
-              maxLength: 300,
-              maxLines: 3,
-              minLines: 1,
-              decoration: const InputDecoration(labelText: 'Orientación que ve la persona (opcional)', isDense: true),
-              onChanged: (_) => setState(() => _error = null),
-            ),
-          ],
-        ),
-    ],
-  );
-
   @override
   Widget build(BuildContext context) {
     final base = widget.base;
@@ -384,13 +302,7 @@ class _TrainingRulesEditorScreenState extends State<TrainingRulesEditorScreen> {
             maxWidth: 760,
             children: [
               const SizedBox(height: 8),
-              Callout(
-                key: const Key('rules-base-note'),
-                margin: const EdgeInsets.only(bottom: 12),
-                child: Text(base == null
-                    ? 'Es la primera versión de las reglas de entrenamiento. Se guarda en borrador y orienta las recomendaciones cuando la apruebes.'
-                    : 'Parte de la versión ${base['version']} (${{'draft': 'en borrador', 'approved': 'vigente', 'retired': 'retirada'}[base['status']]}). Se guarda como versión nueva en borrador; la vigente sigue orientando las recomendaciones hasta que apruebes esta.'),
-              ),
+              _baseNote(base, 'de entrenamiento', 'orienta las recomendaciones'),
               SectionCard(
                 title: 'Nota de cambio',
                 children: [
@@ -400,7 +312,7 @@ class _TrainingRulesEditorScreenState extends State<TrainingRulesEditorScreen> {
               _matrixSection(approved),
               _splitSection(),
               _focusSection(),
-              _safetySection(),
+              _safetyCard(context, _safety, highImpact: true, changed: _changed),
               if (_error != null)
                 KeyedSubtree(
                   key: _errorKey,
@@ -423,4 +335,265 @@ class _TrainingRulesEditorScreenState extends State<TrainingRulesEditorScreen> {
 
 extension on String {
   String ifEmpty(String fallback) => isEmpty ? fallback : this;
+}
+
+Widget _dropdownField<T>(String key, String label, T value, Map<T, String> options, ValueChanged<T> onChanged) => DropdownButtonFormField<T>(
+  key: Key(key),
+  isExpanded: true,
+  initialValue: value,
+  decoration: InputDecoration(labelText: label, isDense: true),
+  items: [for (final entry in options.entries) DropdownMenuItem(value: entry.key, child: Text(entry.value, overflow: TextOverflow.ellipsis))],
+  onChanged: (value) => onChanged(value as T),
+);
+
+/// Reglas de seguridad por categoría de IMC, comunes a entrenamiento y nutrición: el objetivo con que se usa cada objetivo
+/// (por ejemplo, con bajo peso no se baja de peso), la orientación que ve la persona y, en entrenamiento, evitar el alto impacto.
+class _SafetyDraft {
+  _SafetyDraft(Object? source) : _source = Map<String, dynamic>.from((source as Map?) ?? const {});
+  final Map<String, dynamic> _source;
+  late final Set<String> avoidHighImpact = {...((_source['avoidHighImpact'] as List?) ?? const []).cast<String>()};
+  late final Map<String, Map<String, String>> adjust = {
+    for (final category in bmiLabels.keys) category: {...(((_source['adjustObjective'] as Map?)?[category] as Map?) ?? const {}).cast<String, String>()},
+  };
+  late final Map<String, TextEditingController> notices = {
+    for (final category in bmiLabels.keys) category: TextEditingController(text: ((_source['notices'] as Map?)?[category] as String?) ?? ''),
+  };
+
+  /// Solo las partes con contenido; null si no queda ninguna. Lo que la app no edita se conserva tal cual.
+  Map<String, dynamic>? toJson({required bool highImpact}) {
+    final changes = {for (final MapEntry(key: category, value: change) in adjust.entries) if (change.isNotEmpty) category: change};
+    final texts = {for (final MapEntry(key: category, value: controller) in notices.entries) if (controller.text.trim().isNotEmpty) category: controller.text.trim()};
+    final safety = <String, dynamic>{..._source, 'adjustObjective': changes, 'notices': texts};
+    if (highImpact) safety['avoidHighImpact'] = [for (final category in bmiLabels.keys) if (avoidHighImpact.contains(category)) category];
+    if (changes.isEmpty) safety.remove('adjustObjective');
+    if (texts.isEmpty) safety.remove('notices');
+    if (highImpact && avoidHighImpact.isEmpty) safety.remove('avoidHighImpact');
+    return safety.isEmpty ? null : safety;
+  }
+
+  void dispose() {
+    for (final controller in notices.values) {
+      controller.dispose();
+    }
+  }
+}
+
+Widget _safetyCard(BuildContext context, _SafetyDraft draft, {required bool highImpact, required void Function(VoidCallback) changed}) => SectionCard(
+  key: const Key('rules-safety'),
+  title: 'Seguridad según el IMC',
+  subtitle: highImpact
+      ? 'Opcional: cambia el objetivo con que se recomienda, evita ejercicios de alto impacto y agrega una orientación.'
+      : 'Opcional: cambia el objetivo con que se calculan las calorías y agrega una orientación.',
+  children: [
+    for (final category in bmiLabels.keys)
+      ExpansionTile(
+        key: Key('safety-$category'),
+        tilePadding: EdgeInsets.zero,
+        childrenPadding: const EdgeInsets.only(bottom: 12),
+        expandedCrossAxisAlignment: CrossAxisAlignment.start,
+        maintainState: true,
+        title: Text(bmiCategoryLabels[category]!),
+        subtitle: Text([
+          for (final MapEntry(key: from, value: to) in draft.adjust[category]!.entries) '${objectiveLabels[from]} → ${objectiveLabels[to]!.toLowerCase()}',
+          if (highImpact && draft.avoidHighImpact.contains(category)) 'sin alto impacto',
+          if (draft.notices[category]!.text.trim().isNotEmpty) 'con orientación',
+        ].join(' · ').ifEmpty('Sin ajustes')),
+        children: [
+          if (highImpact)
+            SwitchListTile(
+              key: Key('avoid-impact-$category'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('No sugerir ejercicios de alto impacto'),
+              value: draft.avoidHighImpact.contains(category),
+              onChanged: (value) => changed(() => value ? draft.avoidHighImpact.add(category) : draft.avoidHighImpact.remove(category)),
+            ),
+          for (final MapEntry(key: objective, value: objectiveLabel) in objectiveLabels.entries)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _dropdownField<String?>(
+                'adjust-$category-$objective',
+                highImpact ? 'Si quiere ${objectiveLabel.toLowerCase()}, se recomienda para' : 'Si quiere ${objectiveLabel.toLowerCase()}, las calorías son para',
+                draft.adjust[category]![objective],
+                {null: 'El mismo objetivo', for (final MapEntry(key: other, value: otherLabel) in objectiveLabels.entries) if (other != objective) other: otherLabel},
+                (value) => changed(() => value == null ? draft.adjust[category]!.remove(objective) : draft.adjust[category]![objective] = value),
+              ),
+            ),
+          TextField(
+            key: Key('notice-$category'),
+            controller: draft.notices[category],
+            maxLength: 300,
+            maxLines: 3,
+            minLines: 1,
+            decoration: const InputDecoration(labelText: 'Orientación que ve la persona (opcional)', isDense: true),
+            onChanged: (_) => changed(() {}),
+          ),
+        ],
+      ),
+  ],
+);
+
+/// Aviso de la versión de la que parte una versión nueva de reglas.
+Widget _baseNote(Map<String, dynamic>? base, String domain, String effect) => Callout(
+  key: const Key('rules-base-note'),
+  margin: const EdgeInsets.only(bottom: 12),
+  child: Text(base == null
+      ? 'Es la primera versión de las reglas $domain. Se guarda en borrador y $effect cuando la apruebes.'
+      : 'Parte de la versión ${base['version']} (${{'draft': 'en borrador', 'approved': 'vigente', 'retired': 'retirada'}[base['status']]}). Se guarda como versión nueva en borrador; la vigente sigue rigiendo hasta que apruebes esta.'),
+);
+
+/// 1.375 → «1,375»; 1500 → «1500»; null → vacío (sin separador de miles, para editarlo).
+String _decimalText(Object? value) => value is num ? (value == value.roundToDouble() ? value.round().toString() : value.toString().replaceAll('.', ',')) : '';
+
+/// Resumen de unas reglas nutricionales para la lista de versiones.
+String describeNutritionRules(Map<String, dynamic> content) {
+  final adjustments = content['objectiveAdjustments'] as Map?;
+  final minimum = content['minimumKcal'] as Map?;
+  return [
+    if (adjustments != null) [for (final MapEntry(key: objective, value: label) in objectiveLabels.entries) if (adjustments[objective] is num) '${label.split(' ').first} ${formatNumber(adjustments[objective] as num)} %'].join(', '),
+    if (content['maxDeficitKcal'] is num) 'déficit hasta ${formatNumber(content['maxDeficitKcal'] as num)} kcal',
+    if (minimum != null && minimum['femenino'] is num && minimum['masculino'] is num) 'mínimo ${formatNumber(minimum['femenino'] as num)} y ${formatNumber(minimum['masculino'] as num)} kcal',
+  ].join(' · ');
+}
+
+/// Versión nueva de las reglas nutricionales: factores de actividad, ajuste de cada objetivo sobre el mantenimiento, tope del
+/// déficit, mínimo de calorías por sexo y seguridad por categoría de IMC. Parte de [base] (la versión más reciente) y se guarda
+/// en borrador con una nota de cambio; las validaciones son las de la API.
+class NutritionRulesEditorScreen extends StatefulWidget {
+  const NutritionRulesEditorScreen({super.key, required this.api, this.base});
+  final ApiClient api;
+  final Map<String, dynamic>? base;
+
+  @override
+  State<NutritionRulesEditorScreen> createState() => _NutritionRulesEditorScreenState();
+}
+
+class _NutritionRulesEditorScreenState extends State<NutritionRulesEditorScreen> {
+  late final Map<String, dynamic> _content = Map<String, dynamic>.from((widget.base?['content'] as Map?) ?? const {});
+  final _note = TextEditingController();
+  late final Map<String, TextEditingController> _factors = {
+    for (final level in activityLabels.keys) level: TextEditingController(text: _decimalText((_content['activityFactors'] as Map?)?[level])),
+  };
+  late final Map<String, TextEditingController> _adjustments = {
+    for (final objective in objectiveLabels.keys) objective: TextEditingController(text: _decimalText((_content['objectiveAdjustments'] as Map?)?[objective])),
+  };
+  late final _maxDeficit = TextEditingController(text: _decimalText(_content['maxDeficitKcal']));
+  late final Map<String, TextEditingController> _minimum = {
+    for (final sex in ['femenino', 'masculino']) sex: TextEditingController(text: _decimalText((_content['minimumKcal'] as Map?)?[sex])),
+  };
+  late final _safety = _SafetyDraft(_content['safety']);
+  String? _error;
+  bool _busy = false;
+  final _errorKey = GlobalKey();
+
+  @override
+  void dispose() {
+    for (final controller in [_note, _maxDeficit, ..._factors.values, ..._adjustments.values, ..._minimum.values]) {
+      controller.dispose();
+    }
+    _safety.dispose();
+    super.dispose();
+  }
+
+  void _changed(VoidCallback change) => setState(() { change(); _error = null; });
+
+  Future<void> _save() async {
+    final content = <String, dynamic>{
+      ..._content,
+      'activityFactors': {for (final MapEntry(key: level, value: controller) in _factors.entries) level: parseDecimal(controller.text)},
+      'objectiveAdjustments': {for (final MapEntry(key: objective, value: controller) in _adjustments.entries) objective: parseDecimal(controller.text)},
+      'minimumKcal': {for (final MapEntry(key: sex, value: controller) in _minimum.entries) sex: parseDecimal(controller.text)},
+      'maxDeficitKcal': parseDecimal(_maxDeficit.text),
+      'safety': _safety.toJson(highImpact: false),
+    };
+    // El tope del déficit es opcional: vacío, no se envía. Si se escribió algo que no es un número, la API lo rechaza.
+    if (_maxDeficit.text.trim().isEmpty) content.remove('maxDeficitKcal');
+    if (content['safety'] == null) content.remove('safety');
+    final note = _note.text.trim();
+    setState(() { _busy = true; _error = null; });
+    try {
+      final response = await widget.api.post('/api/catalog/rules', {'domain': 'nutricion', 'content': content, 'changeNote': note.isEmpty ? null : note}) as Map<String, dynamic>;
+      if (mounted) Navigator.pop(context, response['rules'] as Map<String, dynamic>);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() { _busy = false; _error = error.message; });
+      // El error aparece sobre el botón y puede quedar fuera de la vista: se centra para leerlo junto al botón.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _errorKey.currentContext;
+        if (target != null && target.mounted) Scrollable.ensureVisible(target, alignment: 0.5, duration: const Duration(milliseconds: 200));
+      });
+    }
+  }
+
+  Widget _number(String key, TextEditingController controller, String label, {String? suffix, String? hint}) => TextField(
+    key: Key(key),
+    controller: controller,
+    keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+    decoration: InputDecoration(labelText: label, suffixText: suffix, hintText: hint, isDense: true),
+    onChanged: (_) => _changed(() {}),
+  );
+
+  Widget _grid(List<Widget> fields) => Wrap(spacing: 12, runSpacing: 12, children: [
+    for (final field in fields) LayoutBuilder(builder: (context, constraints) => SizedBox(width: (constraints.maxWidth - 12) / 2, child: field)),
+  ]);
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Nueva versión de reglas')),
+      body: SafeArea(
+        child: PageList(
+          maxWidth: 760,
+          children: [
+            const SizedBox(height: 8),
+            _baseNote(widget.base, 'nutricionales', 'calcula las calorías de las pautas'),
+            SectionCard(
+              title: 'Nota de cambio',
+              children: [
+                TextField(key: const Key('rules-note'), controller: _note, maxLines: 2, minLines: 1, decoration: const InputDecoration(labelText: 'Qué cambia respecto de la versión anterior', isDense: true)),
+              ],
+            ),
+            SectionCard(
+              key: const Key('rules-activity'),
+              title: 'Factores de actividad',
+              subtitle: 'Multiplican el gasto en reposo (Mifflin-St Jeor) para obtener las calorías de mantenimiento.',
+              children: [
+                _grid([for (final MapEntry(key: level, value: label) in activityLabels.entries) _number('activity-$level', _factors[level]!, label.split(' (').first, hint: 'Por ejemplo, 1,55')]),
+              ],
+            ),
+            SectionCard(
+              key: const Key('rules-objectives'),
+              title: 'Ajuste por objetivo',
+              subtitle: 'Porcentaje sobre el mantenimiento: negativo es déficit y positivo, superávit.',
+              children: [
+                _grid([for (final MapEntry(key: objective, value: label) in objectiveLabels.entries) _number('adjustment-$objective', _adjustments[objective]!, label, suffix: '%')]),
+              ],
+            ),
+            SectionCard(
+              key: const Key('rules-limits'),
+              title: 'Límites diarios',
+              children: [
+                _grid([
+                  _number('max-deficit', _maxDeficit, 'Tope del déficit (opcional)', suffix: 'kcal'),
+                  for (final sex in ['femenino', 'masculino']) _number('minimum-$sex', _minimum[sex]!, 'Mínimo, ${sexLabels[sex]!.toLowerCase()}', suffix: 'kcal'),
+                ]),
+              ],
+            ),
+            _safetyCard(context, _safety, highImpact: false, changed: _changed),
+            if (_error != null)
+              KeyedSubtree(
+                key: _errorKey,
+                child: Callout(
+                  key: const Key('rules-error'),
+                  icon: Icons.error_outline,
+                  color: Theme.of(context).colorScheme.error,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  child: Text(_error!),
+                ),
+              ),
+            FilledButton(key: const Key('save-rules'), onPressed: _busy ? null : _save, child: Text(_busy ? 'Guardando…' : 'Guardar borrador')),
+          ],
+        ),
+      ),
+    );
+  }
 }

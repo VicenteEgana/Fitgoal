@@ -265,6 +265,19 @@ describe('Catálogo nutricional: la nutricionista aprueba una vez, para todas la
     assert.deepEqual([created.body.mealPlan.version, created.body.mealPlan.status, created.body.mealPlan.referenceKcal], [2, 'draft', 1800]);
   });
 
+  test('el detalle del catálogo trae la composición sin ajustar, y con ella se redacta una versión nueva idéntica', async () => {
+    const source = (await nutritionist.get('/api/catalog/meal-plans')).body.mealPlans.find(plan => plan.diet === 'alta_proteina');
+    const { items } = (await nutritionist.get(`/api/catalog/meal-plans/${source.id}`)).body.mealPlan;
+    const stored = (await ctx.db.query('SELECT day_no, meal, position, grams FROM meal_plan_items WHERE template_id = $1 ORDER BY day_no, meal, position', [source.id])).rows;
+    assert.deepEqual(items.map(item => [item.dayNo, item.meal, item.position, item.grams]), stored.map(row => [row.day_no, row.meal, row.position, Number(row.grams)]), 'los gramos guardados, sin escalar');
+    assert.ok(items.every(item => item.food && item.name && item.status === 'approved'));
+    const days = [1, 2, 3, 4, 5, 6, 7].map(dayNo => ({ dayNo, meals: Object.fromEntries(['desayuno', 'colacion', 'almuerzo', 'once', 'cena'].map(meal => [meal, items.filter(item => item.dayNo === dayNo && item.meal === meal).map(item => ({ food: item.food, grams: item.grams }))])) }));
+    const created = await nutritionist.post('/api/catalog/meal-plans').send({ code: source.code, name: source.name, summary: 'Versión 2 sin cambios.', diet: source.diet, referenceKcal: source.referenceKcal, days });
+    assert.equal(created.status, 201);
+    const copy = (await nutritionist.get(`/api/catalog/meal-plans/${created.body.mealPlan.id}`)).body.mealPlan;
+    assert.deepEqual(copy.items.map(item => [item.dayNo, item.meal, item.position, item.food, item.grams]), items.map(item => [item.dayNo, item.meal, item.position, item.food, item.grams]));
+  });
+
   test('las reglas nutricionales se validan, solo la nutricionista las aprueba y cambian las calorías sin tocar el código', async () => {
     const check = async (content, code = 'INVALID_RULES') => assert.equal((await nutritionist.post('/api/catalog/rules').send({ domain: 'nutricion', content })).body.error.code, code, JSON.stringify(content).slice(0, 80));
     await check({ ...NUTRITION_RULES, activityFactors: { moderado: 1.55 } });

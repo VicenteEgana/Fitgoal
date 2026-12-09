@@ -4,8 +4,10 @@ import '../../api/api_client.dart';
 import '../common.dart';
 import '../notifications_view.dart';
 import 'catalog_screen.dart';
+import 'meal_plan_editor_screen.dart';
+import 'rules_editor_screen.dart';
 
-/// Nutricionista: aprueba una sola vez los alimentos, las pautas de 7 días y las reglas nutricionales que reciben todas las personas.
+/// Nutricionista: redacta y aprueba una sola vez los alimentos, las pautas de 7 días y las reglas nutricionales que reciben todas las personas.
 class NutritionistHome extends StatelessWidget {
   const NutritionistHome({super.key, required this.api, required this.onLogout});
   final ApiClient api;
@@ -33,6 +35,8 @@ class NutritionistHome extends StatelessWidget {
               domain: 'nutricion',
               title: 'Reglas nutricionales',
               intro: 'Las reglas fijan los factores de actividad, el porcentaje de déficit o superávit de cada objetivo, el tope del déficit, el mínimo de calorías por sexo y los ajustes de seguridad según el IMC.',
+              describe: describeNutritionRules,
+              editor: (base) => NutritionRulesEditorScreen(api: api, base: base),
             ),
           ]),
         ),
@@ -45,31 +49,49 @@ class _MealPlansTab extends StatelessWidget {
   const _MealPlansTab({required this.api});
   final ApiClient api;
 
+  Future<void> _create(BuildContext context, Future<void> Function() reload) async {
+    final created = await Navigator.push<Map<String, dynamic>>(context, MaterialPageRoute(builder: (_) => MealPlanEditorScreen(api: api)));
+    if (created == null) return;
+    await reload();
+    if (context.mounted) showMessage(context, savedMealPlanMessage(created));
+  }
+
   @override
   Widget build(BuildContext context) {
     return Loader<List<Map<String, dynamic>>>(
       load: () async => draftsFirst(((await api.get('/api/catalog/meal-plans') as Map)['mealPlans'] as List).cast<Map<String, dynamic>>(), 'name'),
       builder: (context, plans, reload) {
         final pending = plans.where((item) => item['status'] == 'draft').length;
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text(pending == 0 ? 'No hay pautas pendientes de aprobación.' : '$pending ${pending == 1 ? 'pauta espera' : 'pautas esperan'} tu aprobación.', key: const Key('meal-plans-pending'), style: Theme.of(context).textTheme.bodySmall),
-            const SizedBox(height: 8),
-            for (final plan in plans)
-              Card(
-                child: ListTile(
-                  key: Key('meal-plan-${plan['id']}'),
-                  title: Text(plan['name'] as String),
-                  subtitle: Text('Versión ${plan['version']} · ${dietLabels[plan['diet']]} · ${formatNumber(plan['referenceKcal'] as num)} kcal de referencia'),
-                  trailing: StatusChip(feminineStatus[plan['status']]!, color: statusColor(context, plan['status'] as String)),
-                  onTap: () async {
-                    final changed = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => MealPlanReviewScreen(api: api, planId: plan['id'] as String)));
-                    if (changed == true) await reload();
-                  },
+        return Scaffold(
+          backgroundColor: Colors.transparent,
+          floatingActionButton: FloatingActionButton.extended(key: const Key('new-meal-plan'), onPressed: () => _create(context, reload), icon: const Icon(Icons.add), label: const Text('Nueva pauta')),
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+            children: [
+              Text(pending == 0 ? 'No hay pautas pendientes de aprobación.' : '$pending ${pending == 1 ? 'pauta espera' : 'pautas esperan'} tu aprobación.', key: const Key('meal-plans-pending'), style: Theme.of(context).textTheme.bodySmall),
+              const SizedBox(height: 8),
+              if (plans.isEmpty)
+                const EmptyState(
+                  key: Key('meal-plans-empty'),
+                  icon: Icons.restaurant_menu,
+                  title: 'Aún no hay pautas en el catálogo',
+                  message: Text('Crea la primera con «Nueva pauta». Antes, aprueba en Alimentos los alimentos que usará.'),
                 ),
-              ),
-          ],
+              for (final plan in plans)
+                Card(
+                  child: ListTile(
+                    key: Key('meal-plan-${plan['id']}'),
+                    title: Text(plan['name'] as String),
+                    subtitle: Text('Versión ${plan['version']} · ${dietLabels[plan['diet']]} · ${formatNumber(plan['referenceKcal'] as num)} kcal de referencia'),
+                    trailing: StatusChip(feminineStatus[plan['status']]!, color: statusColor(context, plan['status'] as String)),
+                    onTap: () async {
+                      final changed = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => MealPlanReviewScreen(api: api, planId: plan['id'] as String)));
+                      if (changed == true) await reload();
+                    },
+                  ),
+                ),
+            ],
+          ),
         );
       },
     );
@@ -92,6 +114,14 @@ class MealPlanReviewScreen extends StatelessWidget {
     } on ApiException catch (error) {
       if (context.mounted) showMessage(context, error.message);
     }
+  }
+
+  /// Una pauta guardada no se edita: se redacta otra a partir de ella (versión nueva con el mismo código, o pauta nueva).
+  Future<void> _copy(BuildContext context, Map<String, dynamic> plan) async {
+    final created = await Navigator.push<Map<String, dynamic>>(context, MaterialPageRoute(builder: (_) => MealPlanEditorScreen(api: api, seed: plan)));
+    if (created == null || !context.mounted) return;
+    showMessage(context, savedMealPlanMessage(created));
+    Navigator.pop(context, true);
   }
 
   @override
@@ -142,6 +172,10 @@ class MealPlanReviewScreen extends StatelessWidget {
                   FilledButton(key: const Key('approve-meal-plan'), onPressed: () => _act(context, 'approve', 'Pauta aprobada: ya la ven todas las personas.'), child: const Text('Aprobar pauta')),
                 if (plan['status'] == 'approved')
                   OutlinedButton(key: const Key('retire-meal-plan'), onPressed: () => _act(context, 'retire', 'Pauta retirada: ya no se ofrece.'), child: const Text('Retirar pauta')),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(key: const Key('copy-meal-plan'), onPressed: () => _copy(context, plan), icon: const Icon(Icons.copy_outlined), label: const Text('Usar como base para otra versión o pauta')),
+                const SizedBox(height: 4),
+                Text('Una pauta guardada no se edita: se redacta una versión nueva, que también pasa por tu aprobación.', style: Theme.of(context).textTheme.bodySmall),
               ],
             );
           },

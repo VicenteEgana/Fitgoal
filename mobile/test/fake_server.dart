@@ -48,13 +48,38 @@ Map<String, dynamic> session(String role, {bool fictitious = false, String acces
 
 Map<String, dynamic> error(String code, String message) => {'error': {'code': code, 'message': message}};
 
-/// Catálogo del preparador en memoria: lista, detalle, creación, aprobación y retiro de rutinas, y lista, creación y aprobación
-/// de reglas, como la API (una versión nueva por código o ámbito, en borrador; aprobar retira la aprobada anterior). No valida
-/// los cuerpos: las pruebas de validación reemplazan la ruta con [FakeServer.on].
+/// Catálogo profesional en memoria: rutinas y pautas (lista, detalle, creación, aprobación y retiro), ejercicios y alimentos
+/// (lista) y reglas (lista, creación y aprobación), como la API: una versión nueva por código o ámbito, en borrador, y aprobar
+/// retira la aprobada anterior. No valida los cuerpos: las pruebas de validación reemplazan la ruta con [FakeServer.on].
 class FakeCatalog {
-  FakeCatalog(this.server, {List<Map<String, dynamic>> templates = const [], Map<String, List<Map<String, dynamic>>> sessions = const {}, List<Map<String, dynamic>> exercises = const [], List<Map<String, dynamic>> rules = const []})
-      : templates = [for (final template in templates) {...template}],
-        rules = [for (final rule in rules) {...rule}] {
+  FakeCatalog(
+    this.server, {
+    List<Map<String, dynamic>> templates = const [],
+    Map<String, List<Map<String, dynamic>>> sessions = const {},
+    List<Map<String, dynamic>> exercises = const [],
+    List<Map<String, dynamic>> rules = const [],
+    List<Map<String, dynamic>> mealPlans = const [],
+    Map<String, Map<String, dynamic>> mealPlanDetails = const {},
+    List<Map<String, dynamic>> foods = const [],
+  })  : templates = [for (final template in templates) {...template}],
+        rules = [for (final rule in rules) {...rule}],
+        mealPlans = [for (final plan in mealPlans) {...plan}] {
+    for (final plan in this.mealPlans) {
+      _mealPlanRoutes(plan['id'] as String, mealPlanDetails[plan['id']] ?? const {});
+    }
+    server
+      ..on('GET', '/api/catalog/meal-plans', (_, _) => {'mealPlans': this.mealPlans})
+      ..get('/api/catalog/foods', {'foods': foods})
+      ..on('POST', '/api/catalog/meal-plans', (_, body) {
+        final code = body!['code'] as String;
+        final plan = {
+          for (final key in ['code', 'name', 'summary', 'diet', 'referenceKcal']) key: body[key],
+          'id': 'mp-new-${this.mealPlans.length + 1}', 'version': _nextVersion(this.mealPlans.where((item) => item['code'] == code)), 'status': 'draft', 'approvedAt': null,
+        };
+        this.mealPlans.add(plan);
+        _mealPlanRoutes(plan['id'] as String, _composition(body, foods));
+        return FakeResponse(201, {'mealPlan': plan});
+      });
     for (final template in this.templates) {
       _templateRoutes(template['id'] as String, sessions[template['id']] ?? const []);
     }
@@ -100,6 +125,58 @@ class FakeCatalog {
   final FakeServer server;
   final List<Map<String, dynamic>> templates;
   final List<Map<String, dynamic>> rules;
+  final List<Map<String, dynamic>> mealPlans;
+
+  static const _meals = {'desayuno': 'Desayuno', 'colacion': 'Colación', 'almuerzo': 'Almuerzo', 'once': 'Once', 'cena': 'Cena'};
+  static const _dayLabels = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+
+  /// Detalle de una pauta creada: su composición tal como llegó, y los días con los mismos gramos (sin ajustar a la referencia).
+  static Map<String, dynamic> _composition(Map<String, dynamic> body, List<Map<String, dynamic>> foods) {
+    Map<String, dynamic> food(Object? code) => foods.firstWhere((item) => item['code'] == code, orElse: () => {'name': code, 'category': 'cereales', 'kcal100g': 0, 'status': 'approved'});
+    final items = [
+      for (final day in (body['days'] as List).cast<Map<String, dynamic>>())
+        for (final MapEntry(key: meal, value: list) in (day['meals'] as Map<String, dynamic>).entries)
+          for (final (index, item) in (list as List).cast<Map<String, dynamic>>().indexed)
+            {
+              'dayNo': day['dayNo'], 'meal': meal, 'position': index + 1, 'food': item['food'], 'name': food(item['food'])['name'],
+              'category': food(item['food'])['category'], 'grams': item['grams'], 'status': food(item['food'])['status'],
+            },
+    ];
+    num kcal(Iterable<Map<String, dynamic>> list) => list.fold<num>(0, (sum, item) => sum + (food(item['food'])['kcal100g'] as num) * ((item['grams'] as num?) ?? 0) / 100);
+    final days = [
+      for (var dayNo = 1; dayNo <= 7; dayNo++)
+        if (items.any((item) => item['dayNo'] == dayNo))
+          {
+            'dayNo': dayNo, 'dayLabel': _dayLabels[dayNo - 1], 'totals': {'kcal': kcal(items.where((item) => item['dayNo'] == dayNo)).round()},
+            'meals': [
+              for (final MapEntry(key: meal, value: label) in _meals.entries)
+                if (items.any((item) => item['dayNo'] == dayNo && item['meal'] == meal))
+                  {'meal': meal, 'label': label, 'items': [for (final item in items.where((item) => item['dayNo'] == dayNo && item['meal'] == meal)) {'name': item['name'], 'grams': item['grams']}]},
+            ],
+          },
+    ];
+    return {
+      'items': items, 'days': days, 'pendingFoods': {for (final item in items) if (item['status'] != 'approved') item['food']}.toList(),
+      'weekAverage': {'kcal': days.isEmpty ? 0 : (kcal(items) / days.length).round(), 'percent': {'protein': 0, 'carbs': 0, 'fat': 0}},
+    };
+  }
+
+  void _mealPlanRoutes(String id, Map<String, dynamic> detail) {
+    Map<String, dynamic> plan() => mealPlans.firstWhere((item) => item['id'] == id);
+    server
+      ..on('GET', '/api/catalog/meal-plans/$id', (_, _) => {'mealPlan': {...plan(), ...detail}})
+      ..on('POST', '/api/catalog/meal-plans/$id/approve', (_, _) {
+        for (final other in mealPlans.where((item) => item['code'] == plan()['code'] && item['status'] == 'approved')) {
+          other['status'] = 'retired';
+        }
+        plan()['status'] = 'approved';
+        return {'mealPlan': {'id': id, 'code': plan()['code'], 'version': plan()['version'], 'status': 'approved'}};
+      })
+      ..on('POST', '/api/catalog/meal-plans/$id/retire', (_, _) {
+        plan()['status'] = 'retired';
+        return {'mealPlan': {'id': id, 'status': 'retired'}};
+      });
+  }
 
   static int _nextVersion(Iterable<Map<String, dynamic>> items) => items.fold(0, (max, item) => (item['version'] as int) > max ? item['version'] as int : max) + 1;
   static String _exerciseName(List<Map<String, dynamic>> exercises, String code) => exercises.firstWhere((item) => item['code'] == code, orElse: () => {'name': code})['name'] as String;
