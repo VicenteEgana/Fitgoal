@@ -97,4 +97,4 @@ Cubren identidad (consentimientos, rotación y reutilización de refresh, límit
 
 ## Alcance pendiente
 
-Minutas y revisión nutricional, redacción de rutinas completas desde la app del preparador, despliegue (Dockerfile, Render, CI), pruebas de carga y copia de seguridad real contra un PostgreSQL gestionado quedan fuera de este avance.
+Minutas y revisión nutricional, redacción de pautas y reglas nutricionales desde la app de la nutricionista (la API ya las admite; el preparador ya redacta rutinas y reglas de entrenamiento en la app), despliegue (Dockerfile, Render, CI), pruebas de carga y copia de seguridad real contra un PostgreSQL gestionado quedan fuera de este avance.

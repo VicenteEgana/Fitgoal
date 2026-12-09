@@ -1588,26 +1588,37 @@ void main() {
       'bmiCategory': 'normal', 'split': 'full_body', 'sessionLabels': ['Cuerpo completo A'], 'minDays': 2, 'maxDays': 3, 'sessionMinutes': 30, 'weeks': 4, 'status': status,
     };
 
-    Future<FakeServer> openCatalog(WidgetTester tester, {List<Map<String, dynamic>>? exercises, List<Map<String, dynamic>>? rules}) async {
-      var templates = [template('t-2', 'approved', name: 'Mantener peso'), template('t-1', 'draft')];
-      final server = FakeServer()
-        ..on('POST', '/api/auth/login', (_, _) => session('trainer'))
-        ..on('GET', '/api/catalog/templates', (_, _) => {'templates': templates})
-        ..on('GET', '/api/catalog/templates/t-1', (_, _) => {'template': {
-          ...templates.firstWhere((item) => item['id'] == 't-1'), 'sessions': [
-            {'sessionNo': 1, 'label': 'Cuerpo completo A', 'exercises': [{'code': 'caminata', 'name': 'Caminata', 'prescription': '10 minutos', 'status': 'approved'}]},
-          ],
-        }})
-        ..on('POST', '/api/catalog/templates/t-1/approve', (_, _) { templates = [template('t-2', 'approved', name: 'Mantener peso'), template('t-1', 'approved')]; return {'template': {'id': 't-1', 'status': 'approved'}}; })
-        ..get('/api/catalog/exercises', {'exercises': exercises ?? [exerciseData('caminata', 'Caminata', 'cardio'), {...exerciseData('zancada', 'Zancada lateral', 'piernas'), 'status': 'draft'}]})
-        ..get('/api/catalog/rules', {'rules': rules ?? [
+    Future<FakeServer> openCatalog(WidgetTester tester, {List<Map<String, dynamic>>? templates, List<Map<String, dynamic>>? exercises, List<Map<String, dynamic>>? rules}) async {
+      final server = FakeServer()..on('POST', '/api/auth/login', (_, _) => session('trainer'));
+      FakeCatalog(
+        server,
+        templates: templates ?? [template('t-2', 'approved', name: 'Mantener peso'), template('t-1', 'draft')],
+        sessions: {'t-1': [
+          {'sessionNo': 1, 'label': 'Cuerpo completo A', 'exercises': [{'code': 'caminata', 'name': 'Caminata', 'prescription': '10 minutos', 'status': 'approved'}]},
+        ]},
+        exercises: exercises ?? [exerciseData('caminata', 'Caminata', 'cardio'), exerciseData('sentadilla', 'Sentadilla', 'piernas'), {...exerciseData('zancada', 'Zancada lateral', 'piernas'), 'status': 'draft'}],
+        rules: rules ?? [
           {'id': 'r-2', 'domain': 'entrenamiento', 'version': 2, 'status': 'draft', 'changeNote': 'Más movilidad al inicio'},
           {'id': 'r-1', 'domain': 'entrenamiento', 'version': 1, 'status': 'approved', 'changeNote': null},
           {'id': 'n-1', 'domain': 'nutricion', 'version': 1, 'status': 'approved', 'changeNote': null},
-        ]});
+        ],
+      );
       await pumpApp(tester, server);
       await signIn(tester, email: 'preparador@prueba.cl');
       return server;
+    }
+
+    /// Elige una opción de una lista desplegable del formulario.
+    Future<void> choose(WidgetTester tester, String key, String option) async {
+      await press(tester, find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(option).last);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> openTab(WidgetTester tester, String tab) async {
+      await tester.tap(find.text(tab));
+      await tester.pumpAndSettle();
     }
 
     testWidgets('lista primero las rutinas pendientes y permite revisarlas y aprobarlas', (tester) async {
@@ -1685,6 +1696,211 @@ void main() {
       await press(tester, find.byKey(const Key('approve-rules-r-2')));
       await tester.pumpAndSettle();
       expect(server.calledTo('POST', '/api/catalog/rules/r-2/approve'), hasLength(1));
+    });
+
+    testWidgets('redacta una rutina en borrador con sus sesiones, ejercicios aprobados e indicaciones, y queda pendiente de aprobación', (tester) async {
+      final server = await openCatalog(tester);
+      await tester.tap(find.byKey(const Key('new-template')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('template-name')), 'Full body · Mantener peso · Principiante');
+      await tester.enterText(find.byKey(const Key('template-code')), 'full-body-mantener');
+      await tester.enterText(find.byKey(const Key('template-summary')), 'Cuerpo completo dos o tres días por semana.');
+      await choose(tester, 'template-objective', 'Mantener peso');
+      await choose(tester, 'template-category', 'IMC normal');
+      await choose(tester, 'template-split', 'Upper/Lower');
+      expect(find.text('Tren superior e inferior en días distintos'), findsOneWidget, reason: 'explica la división elegida');
+      await choose(tester, 'template-min-days', '4');
+      await choose(tester, 'template-max-days', '5');
+      await choose(tester, 'template-minutes', '45 min');
+      await reveal(tester, find.byKey(const Key('session-name-1')));
+      await tester.enterText(find.byKey(const Key('session-name-1')), 'Tren superior A');
+      await press(tester, find.byKey(const Key('add-exercise-1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('pick-zancada')), findsNothing, reason: 'solo se ofrecen ejercicios aprobados');
+      await pick(tester, 'caminata');
+      expect(find.text('2 series de 8 repeticiones'), findsOneWidget, reason: 'copia la indicación sugerida del ejercicio');
+      await tester.enterText(find.byKey(const Key('prescription-1-1')), '15 minutos a ritmo cómodo');
+      await press(tester, find.byKey(const Key('add-session')));
+      await tester.pumpAndSettle();
+      await reveal(tester, find.byKey(const Key('session-name-2')));
+      await tester.enterText(find.byKey(const Key('session-name-2')), 'Tren inferior A');
+      await press(tester, find.byKey(const Key('add-exercise-2')));
+      await tester.pumpAndSettle();
+      await pick(tester, 'sentadilla');
+      await press(tester, find.byKey(const Key('save-template')));
+      await tester.pumpAndSettle();
+      expect(server.calledTo('POST', '/api/catalog/templates').single.body, {
+        'code': 'full-body-mantener', 'name': 'Full body · Mantener peso · Principiante', 'summary': 'Cuerpo completo dos o tres días por semana.',
+        'objective': 'mantener', 'level': 'principiante', 'equipment': 'sin_equipo', 'bmiCategory': 'normal', 'split': 'upper_lower',
+        'minDays': 4, 'maxDays': 5, 'sessionMinutes': 45, 'weeks': 4,
+        'sessions': [
+          {'sessionNo': 1, 'label': 'Tren superior A', 'exercises': [{'code': 'caminata', 'prescription': '15 minutos a ritmo cómodo'}]},
+          {'sessionNo': 2, 'label': 'Tren inferior A', 'exercises': [{'code': 'sentadilla', 'prescription': '2 series de 8 repeticiones'}]},
+        ],
+      });
+      expect(find.text('Rutina guardada como borrador (versión 1). Revísala y apruébala para publicarla.'), findsOneWidget);
+      expect(find.text('2 rutinas esperan tu aprobación.'), findsOneWidget, reason: 'la rutina nueva queda entre las pendientes');
+      await press(tester, find.byKey(const Key('template-t-new-3')));
+      await tester.pumpAndSettle();
+      expect(find.text('Sesión 2 · Tren inferior A'), findsOneWidget);
+      expect(find.text('15 minutos a ritmo cómodo'), findsOneWidget);
+      await press(tester, find.byKey(const Key('approve-template')));
+      await tester.pumpAndSettle();
+      expect(server.calledTo('POST', '/api/catalog/templates/t-new-3/approve'), hasLength(1));
+      expect(find.text('1 rutina espera tu aprobación.'), findsOneWidget);
+    });
+
+    testWidgets('al redactar una rutina ordena y quita ejercicios y sesiones antes de guardar', (tester) async {
+      final server = await openCatalog(tester);
+      await tester.tap(find.byKey(const Key('new-template')));
+      await tester.pumpAndSettle();
+      await reveal(tester, find.byKey(const Key('add-exercise-1')));
+      for (final code in ['caminata', 'sentadilla']) {
+        await press(tester, find.byKey(const Key('add-exercise-1')));
+        await tester.pumpAndSettle();
+        await pick(tester, code);
+      }
+      await press(tester, find.byKey(const Key('exercise-menu-1-2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Subir'));
+      await tester.pumpAndSettle();
+      await press(tester, find.byKey(const Key('add-exercise-1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('pick-caminata')), findsNothing, reason: 'un ejercicio ya agregado a la sesión no se ofrece de nuevo');
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      await press(tester, find.byKey(const Key('exercise-menu-1-2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Quitar'));
+      await tester.pumpAndSettle();
+      await press(tester, find.byKey(const Key('add-session')));
+      await tester.pumpAndSettle();
+      await press(tester, find.byKey(const Key('remove-session-2')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('template-session-2')), findsNothing);
+      await press(tester, find.byKey(const Key('save-template')));
+      await tester.pumpAndSettle();
+      expect(server.calledTo('POST', '/api/catalog/templates').single.body!['sessions'], [
+        {'sessionNo': 1, 'label': '', 'exercises': [{'code': 'sentadilla', 'prescription': '2 series de 8 repeticiones'}]},
+      ]);
+    });
+
+    testWidgets('si la API rechaza la rutina, muestra su mensaje y conserva lo escrito', (tester) async {
+      final server = await openCatalog(tester);
+      server.on('POST', '/api/catalog/templates', (_, _) => FakeResponse(400, error('INVALID_SESSIONS', 'Cada sesión debe tener entre 1 y 20 ejercicios.')));
+      await tester.tap(find.byKey(const Key('new-template')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('template-name')), 'Rutina sin ejercicios');
+      await press(tester, find.byKey(const Key('save-template')));
+      await tester.pumpAndSettle();
+      expect(find.text('Cada sesión debe tener entre 1 y 20 ejercicios.'), findsOneWidget);
+      expect(server.calledTo('POST', '/api/catalog/templates').single.body!['sessions'], [{'sessionNo': 1, 'label': '', 'exercises': []}], reason: 'la app no inventa validaciones: envía lo escrito y muestra la respuesta');
+      expect(find.byKey(const Key('save-template')).hitTestable(), findsOneWidget, reason: 'el error se lee junto al botón');
+      await tester.scrollUntilVisible(find.text('Rutina sin ejercicios'), -300, scrollable: find.byType(Scrollable).first);
+      expect(find.text('Rutina sin ejercicios'), findsOneWidget);
+      expect(find.text('Nueva rutina'), findsOneWidget, reason: 'sigue en el formulario');
+    });
+
+    testWidgets('una rutina sirve de base para una versión nueva con el mismo código', (tester) async {
+      final server = await openCatalog(tester);
+      await press(tester, find.byKey(const Key('template-t-1')));
+      await tester.pumpAndSettle();
+      await press(tester, find.byKey(const Key('copy-template')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('template-seed-note')), findsOneWidget);
+      expect(find.text('demo-t-1'), findsOneWidget);
+      await reveal(tester, find.byKey(const Key('prescription-1-1')));
+      expect(find.text('10 minutos'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('prescription-1-1')), '12 minutos');
+      await press(tester, find.byKey(const Key('save-template')));
+      await tester.pumpAndSettle();
+      expect(server.calledTo('POST', '/api/catalog/templates').single.body, {
+        'code': 'demo-t-1', 'name': 'Bajar de peso · principiante · sin equipo · 60 a 80 kg', 'summary': 'Demostración.',
+        'objective': 'bajar', 'level': 'principiante', 'equipment': 'sin_equipo', 'bmiCategory': 'normal', 'split': 'full_body',
+        'minDays': 2, 'maxDays': 3, 'sessionMinutes': 30, 'weeks': 4,
+        'sessions': [{'sessionNo': 1, 'label': 'Cuerpo completo A', 'exercises': [{'code': 'caminata', 'prescription': '12 minutos'}]}],
+      });
+      expect(find.text('Rutina guardada como borrador (versión 3). Revísala y apruébala para publicarla.'), findsOneWidget);
+      expect(find.text('2 rutinas esperan tu aprobación.'), findsOneWidget, reason: 'vuelve a la lista actualizada');
+    });
+
+    testWidgets('reglas: crea una versión nueva a partir de la más reciente y queda en borrador para aprobarla', (tester) async {
+      final server = await openCatalog(tester, rules: [
+        {'id': 'r-2', 'domain': 'entrenamiento', 'version': 2, 'status': 'draft', 'changeNote': 'Más movilidad al inicio', 'content': {
+          'matrix': {
+            'bajar': {'principiante': {'sin_equipo': {'normal': {'full_body': 'demo-t-2'}}}},
+            'mantener': {'principiante': {'sin_equipo': {'normal': {'full_body': 'demo-retirada'}}}},
+          },
+          'splitRules': [{'level': 'principiante', 'split': 'full_body', 'reason': 'Si estás empezando, full body.'}],
+          'focusGroups': {'bajar': ['cardio', 'piernas'], 'mantener': ['piernas'], 'subir': ['empuje']},
+          'safety': {'adjustObjective': {'bajo_peso': {'bajar': 'subir'}}, 'avoidHighImpact': ['obesidad'], 'notices': {'obesidad': 'Empieza con bajo impacto.'}},
+        }},
+        {'id': 'r-1', 'domain': 'entrenamiento', 'version': 1, 'status': 'approved', 'changeNote': null, 'content': {'matrix': {}, 'focusGroups': {}}},
+      ]);
+      await openTab(tester, 'Reglas');
+      expect(find.textContaining('2 rutinas recomendadas · 1 condición de división'), findsOneWidget, reason: 'resume el contenido de cada versión');
+      await tester.tap(find.byKey(const Key('new-rules')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Parte de la versión 2 (en borrador)'), findsOneWidget);
+      expect(find.textContaining('no se incluyen: demo-retirada'), findsOneWidget, reason: 'avisa la rutina que ya no está aprobada');
+      await tester.enterText(find.byKey(const Key('rules-note')), 'Upper/lower desde 4 días');
+      await press(tester, find.byKey(const Key('matrix-group-bajar-principiante-sin_equipo')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<CheckboxListTile>(find.byKey(const Key('matrix-demo-t-2'))).value, isTrue, reason: 'conserva la rutina de la versión anterior');
+      await press(tester, find.byKey(const Key('add-split-rule')));
+      await tester.pumpAndSettle();
+      await choose(tester, 'split-rule-level-2', 'Con experiencia');
+      await choose(tester, 'split-rule-split-2', 'Upper/Lower');
+      await choose(tester, 'split-rule-min-2', '4');
+      await reveal(tester, find.byKey(const Key('split-rule-reason-2')));
+      await tester.enterText(find.byKey(const Key('split-rule-reason-2')), 'Con 4 días o más, upper/lower.');
+      FocusManager.instance.primaryFocus?.unfocus(); // cierra el teclado: con el campo enfocado, la lista vuelve a mostrarlo
+      await tester.pumpAndSettle();
+      await press(tester, find.byKey(const Key('focus-subir-traccion')));
+      await tester.pumpAndSettle();
+      expect(find.text('2. Tracción'), findsOneWidget, reason: 'el orden en que se marcan es la prioridad');
+      await press(tester, find.byKey(const Key('safety-sobrepeso')));
+      await tester.pumpAndSettle();
+      await press(tester, find.byKey(const Key('avoid-impact-sobrepeso')));
+      await tester.pumpAndSettle();
+      await press(tester, find.byKey(const Key('save-rules')));
+      await tester.pumpAndSettle();
+      expect(server.calledTo('POST', '/api/catalog/rules').single.body, {
+        'domain': 'entrenamiento', 'changeNote': 'Upper/lower desde 4 días', 'content': {
+          'matrix': {'bajar': {'principiante': {'sin_equipo': {'normal': {'full_body': 'demo-t-2'}}}}},
+          'splitRules': [
+            {'level': 'principiante', 'split': 'full_body', 'reason': 'Si estás empezando, full body.'},
+            {'level': 'con_experiencia', 'minDays': 4, 'split': 'upper_lower', 'reason': 'Con 4 días o más, upper/lower.'},
+          ],
+          'focusGroups': {'bajar': ['cardio', 'piernas'], 'mantener': ['piernas'], 'subir': ['empuje', 'traccion']},
+          'safety': {'adjustObjective': {'bajo_peso': {'bajar': 'subir'}}, 'avoidHighImpact': ['sobrepeso', 'obesidad'], 'notices': {'obesidad': 'Empieza con bajo impacto.'}},
+        },
+      });
+      expect(find.text('Reglas guardadas como borrador (versión 3). Apruébalas para que orienten las recomendaciones.'), findsOneWidget);
+      expect(find.text('Reglas de entrenamiento · versión 3'), findsOneWidget);
+      await press(tester, find.byKey(const Key('approve-rules-r-new-3')));
+      await tester.pumpAndSettle();
+      expect(server.calledTo('POST', '/api/catalog/rules/r-new-3/approve'), hasLength(1));
+      expect(find.text('Reglas aprobadas: ya orientan las recomendaciones.'), findsOneWidget);
+    });
+
+    testWidgets('con el catálogo vacío invita a crear la primera rutina y la primera versión de reglas, y muestra el error de la API', (tester) async {
+      final server = await openCatalog(tester, templates: [], rules: []);
+      expect(find.text('Aún no hay rutinas en el catálogo'), findsOneWidget);
+      server.on('POST', '/api/catalog/rules', (_, _) => FakeResponse(400, error('INVALID_RULES', 'Indica al menos un grupo válido para el objetivo bajar.')));
+      await openTab(tester, 'Reglas');
+      expect(find.byKey(const Key('rules-empty')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('new-rules')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Es la primera versión'), findsOneWidget);
+      expect(find.byKey(const Key('rules-no-templates')), findsOneWidget);
+      await press(tester, find.byKey(const Key('save-rules')));
+      await tester.pumpAndSettle();
+      expect(find.text('Indica al menos un grupo válido para el objetivo bajar.'), findsOneWidget);
+      expect(server.calledTo('POST', '/api/catalog/rules').single.body, {
+        'domain': 'entrenamiento', 'changeNote': null, 'content': {'matrix': <String, dynamic>{}, 'focusGroups': {'bajar': <String>[], 'mantener': <String>[], 'subir': <String>[]}},
+      });
+      expect(find.byKey(const Key('save-rules')).hitTestable(), findsOneWidget, reason: 'sigue en el formulario, con el error junto al botón');
     });
   });
 
@@ -1893,6 +2109,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Reglas nutricionales · versión 1'), findsOneWidget);
       expect(find.textContaining('Reglas de entrenamiento'), findsNothing);
+      expect(find.byKey(const Key('new-rules')), findsNothing, reason: 'la nutricionista aún no redacta reglas en la app');
     });
 
     testWidgets('crea un alimento en borrador con su composición y medida casera', (tester) async {

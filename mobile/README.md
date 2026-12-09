@@ -5,7 +5,7 @@ Aplicación Flutter (web y Android) conectada a la API de `../backend`. Una sola
 | Rol | Pantallas | Qué hace |
 |---|---|---|
 | Participante (`user`) | Mi rutina · Rutinas · Alimentación · Perfil · Mis datos (los avisos, en la barra superior) | En «Mi rutina» ve su racha (con un botón para empezar la sesión de hoy), el horario de la semana (la sesión de cada día o el descanso), entrena en el modo sesión con temporizador de descanso y, si no puede hacer una sesión, la cambia a otro día libre. Completa el perfil (con estatura y peso opcionales y su consentimiento; la app muestra su IMC), ve las rutinas recomendadas (full body, upper/lower o push/pull/legs según su nivel y días, con las otras divisiones como alternativas), explora el catálogo filtrando por objetivo y división y la biblioteca de ejercicios, empieza una rutina al instante o arma la propia con sugerencias, elige una dieta y ve su pauta de alimentación de 7 días con los gramos ajustados a las calorías de su objetivo (si da su sexo y actividad con su consentimiento), cambia un alimento que no tiene por un equivalente aprobado, ve qué trabaja cada grupo muscular (empuje, tracción…) al tocarlo, registra sesiones y peso, ve su adherencia y ejerce sus derechos sobre datos. |
-| Preparador (`trainer`) | Catálogo (Rutinas · Ejercicios · Reglas) | Ve primero lo pendiente de aprobación, revisa una rutina y la aprueba o retira, crea ejercicios en borrador y aprueba o retira ejercicios y reglas. |
+| Preparador (`trainer`) | Catálogo (Rutinas · Ejercicios · Reglas) | Ve primero lo pendiente de aprobación. Redacta rutinas en borrador (a quién se dirigen, división, días, duración y semanas, y sus sesiones con ejercicios aprobados y la indicación de cada uno), desde cero o a partir de otra para crear una versión nueva; revisa una rutina y la aprueba o retira. Crea ejercicios en borrador y los aprueba o retira. Crea versiones nuevas de las reglas de entrenamiento (la rutina de cada combinación, las condiciones que eligen la división, los grupos sugeridos por objetivo y la seguridad según el IMC) y las aprueba. |
 | Nutricionista (`nutritionist`) | Pautas · Alimentos · Reglas | Revisa y aprueba o retira las pautas de 7 días (ve los alimentos sin aprobar), crea y aprueba alimentos con su composición por 100 g y aprueba las reglas nutricionales. |
 | Administración (`admin`) | Inicio | Solicitudes de derechos (resolver, rechazar, prorrogar), indicadores K1, K2, K3 y K5 con numerador y denominador, avisos. |
 
@@ -47,12 +47,13 @@ flutter build web --base-href=/app/ --no-web-resources-cdn --dart-define=API_BAS
 - Cambiar el perfil no modifica la rutina vigente: «Mi rutina» avisa que cambió y lleva a las recomendadas.
 - Al revocar el consentimiento de los datos corporales, los campos desaparecen del formulario y dejan de enviarse. El IMC se muestra solo como referencia y los avisos de seguridad (por ejemplo, con bajo peso no se recomienda bajar de peso) vienen de las reglas aprobadas por el preparador.
 - Enter en el campo de contraseña envía el inicio de sesión.
+- **Catálogo del preparador:** «Nueva rutina» y «Usar como base» guardan la rutina en borrador (con el mismo código, como versión nueva); el selector ofrece solo ejercicios aprobados y copia su indicación sugerida, que se puede ajustar. «Nueva versión» de las reglas parte de la versión más reciente, conserva las rutinas que siguen aprobadas para su combinación y avisa las que ya no. Las validaciones son las de la API: la app muestra su mensaje junto al botón de guardar.
 
 ## Comprobaciones
 
 ```powershell
 flutter analyze    # sin problemas
-flutter test       # 80 pruebas con una API simulada (test/fake_server.dart)
+flutter test       # 96 pruebas con una API simulada (test/fake_server.dart)
 ```
 
 Las pruebas simulan la API con `MockClient`; las reglas de negocio se prueban en `backend/test`. El flujo completo (perfil, recomendación, inicio, rutina propia y catálogo) también se recorrió en el navegador contra la API real. Compilar para web no comprueba Android: no hay SDK ni emulador en este equipo.
