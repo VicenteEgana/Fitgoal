@@ -159,7 +159,8 @@ jobs:
           original=$(count "$DATABASE_URL"); restored=$(count "$RESTORED_URL")
           echo "original $original · restaurada $restored"
           test "$original" = "$restored"
-          DATABASE_URL="$RESTORED_URL" REFERENCE_DATABASE_URL="$DATABASE_URL" npm run reaplicar-eliminaciones | tee reaplicacion.txt
+          # La referencia va primero: en «A=x B=$A», bash ya ve el valor nuevo de A.
+          REFERENCE_DATABASE_URL="$DATABASE_URL" DATABASE_URL="$RESTORED_URL" npm run reaplicar-eliminaciones | tee reaplicacion.txt
           grep -q 'Cuentas eliminadas: 0 · bloqueadas: 0 · consentimientos copiados: 0 · finalidades borradas: 0' reaplicacion.txt
 
   despliegue:
