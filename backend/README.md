@@ -101,4 +101,4 @@ Cubren identidad (consentimientos, rotación y reutilización de refresh, límit
 
 ## Alcance pendiente
 
-Las minutas y la revisión nutricional, la creación de cuentas del equipo desde la app de administración y las mediciones en el ambiente desplegado (carga y restauración) quedan fuera de este avance. El despliegue en Render, el respaldo y la restauración están en `../docs/despliegue.md`.
+Las minutas y la revisión nutricional, el filtro por período de la auditoría (`GET /admin/audit` filtra por entidad, actor y acción) y las mediciones en el ambiente desplegado (carga y restauración) quedan fuera de este avance. El despliegue en Render, el respaldo y la restauración están en `../docs/despliegue.md`.

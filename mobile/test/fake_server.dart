@@ -16,12 +16,12 @@ typedef Handler = Object? Function(Request request, Map<String, dynamic>? body);
 /// Servidor falso sobre MockClient: registra cada llamada y responde según la ruta.
 class FakeServer {
   final Map<String, Handler> routes = {};
-  final List<({String method, String path, Map<String, dynamic>? body})> calls = [];
+  final List<({String method, String path, Map<String, String> query, Map<String, dynamic>? body})> calls = [];
 
   late final MockClient client = MockClient((request) async {
     final key = '${request.method} ${request.url.path}';
     final decoded = request.body.isEmpty ? null : jsonDecode(request.body) as Map<String, dynamic>;
-    calls.add((method: request.method, path: request.url.path, body: decoded));
+    calls.add((method: request.method, path: request.url.path, query: request.url.queryParameters, body: decoded));
     final handler = routes[key];
     const headers = {'content-type': 'application/json; charset=utf-8'};
     if (handler == null) {
@@ -34,7 +34,7 @@ class FakeServer {
 
   void on(String method, String path, Handler handler) => routes['$method $path'] = handler;
   void get(String path, Object? body) => on('GET', path, (_, _) => body);
-  Iterable<({String method, String path, Map<String, dynamic>? body})> calledTo(String method, String path) => calls.where((call) => call.method == method && call.path == path);
+  Iterable<({String method, String path, Map<String, String> query, Map<String, dynamic>? body})> calledTo(String method, String path) => calls.where((call) => call.method == method && call.path == path);
 
   ApiClient api({TokenStore? tokens}) => ApiClient(baseUrl: 'http://test', client: client, tokens: tokens ?? MemoryTokenStore());
 }
@@ -206,6 +206,62 @@ class FakeCatalog {
       }
       rule['status'] = 'approved';
       return {'rules': {'id': id, 'domain': rule['domain'], 'version': rule['version'], 'status': 'approved'}};
+    });
+  }
+}
+
+/// Administración en memoria: cuentas (lista con filtro por rol, creación, cambio de rol y bloqueo, como la API: nadie cambia sus
+/// propios privilegios) y la auditoría con sus filtros. Cada cambio de cuenta agrega su evento. No valida los cuerpos.
+class FakeAdmin {
+  FakeAdmin(this.server, {required List<Map<String, dynamic>> users, List<Map<String, dynamic>> events = const [], this.selfId = 'u-1'})
+      : users = [for (final user in users) {...user}],
+        events = [for (final event in events) {...event}] {
+    for (final user in this.users) {
+      _userRoutes(user['id'] as String);
+    }
+    server
+      ..on('GET', '/api/admin/users', (request, _) {
+        final role = request.url.queryParameters['role'];
+        return {'users': [for (final user in this.users.reversed) if (role == null || user['role'] == role) user]};
+      })
+      ..on('POST', '/api/admin/users', (_, body) {
+        final user = {
+          'id': 'u-new-${this.users.length + 1}', 'email': body!['email'], 'role': body['role'], 'status': 'active',
+          'isFictitious': false, 'enrolledAt': null, 'createdAt': '2026-12-09T15:00:00.000Z',
+        };
+        this.users.add(user);
+        _userRoutes(user['id'] as String);
+        _log('user.created', user['id'] as String, {'role': body['role']});
+        return FakeResponse(201, {'user': user});
+      })
+      ..on('GET', '/api/admin/audit', (request, _) {
+        final query = request.url.queryParameters;
+        bool matches(Map<String, dynamic> event) => [('entityType', 'entityType'), ('entityId', 'entityId'), ('action', 'action'), ('actorId', 'actorId')]
+            .every((filter) => query[filter.$1] == null || event[filter.$2] == query[filter.$1]);
+        final limit = int.tryParse(query['limit'] ?? '') ?? 100;
+        return {'events': this.events.reversed.where(matches).take(limit).toList()};
+      });
+  }
+
+  final FakeServer server;
+  final List<Map<String, dynamic>> users;
+  final List<Map<String, dynamic>> events;
+  final String selfId;
+
+  void _log(String action, String entityId, Map<String, dynamic> detail) => events.add({
+        'id': events.length + 1, 'occurredAt': '2026-12-09T15:00:00.000Z', 'actorId': selfId, 'actorRole': 'admin', 'action': action,
+        'entityType': 'user', 'entityId': entityId, 'entityVersion': null, 'detail': detail,
+      });
+
+  void _userRoutes(String id) {
+    server.on('PATCH', '/api/admin/users/$id', (_, body) {
+      if (id == selfId) return FakeResponse(403, {'error': {'code': 'FORBIDDEN', 'message': 'Nadie puede modificar sus propios privilegios.'}});
+      final user = users.firstWhere((item) => item['id'] == id);
+      user
+        ..['role'] = body!['role'] ?? user['role']
+        ..['status'] = body['status'] ?? user['status'];
+      _log('user.updated', id, {'role': user['role'], 'status': user['status']});
+      return {'user': user};
     });
   }
 }

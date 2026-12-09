@@ -3,30 +3,60 @@ import 'package:flutter/material.dart';
 import '../../api/api_client.dart';
 import '../common.dart';
 import '../notifications_view.dart';
+import 'accounts_tab.dart';
+import 'audit_tab.dart';
 
-/// Administración: solicitudes de derechos sobre datos (RF009), indicadores del piloto y avisos.
-class AdminHome extends StatelessWidget {
+/// Administración: solicitudes de derechos sobre datos (RF009), cuentas y roles, auditoría, indicadores del piloto y avisos.
+class AdminHome extends StatefulWidget {
   const AdminHome({super.key, required this.api, required this.onLogout});
   final ApiClient api;
   final Future<void> Function() onLogout;
 
   @override
+  State<AdminHome> createState() => _AdminHomeState();
+}
+
+class _AdminHomeState extends State<AdminHome> with SingleTickerProviderStateMixin {
+  late final _tabs = TabController(length: 5, vsync: this);
+  AuditEntity? _auditEntity;
+  // Cambia cada vez que se abre la auditoría desde una cuenta, para que empiece con ese filtro.
+  int _auditOpenings = 0;
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  void _showAudit(Map<String, dynamic> user) {
+    setState(() {
+      _auditEntity = (type: 'user', id: user['id'] as String, label: user['email'] as String? ?? 'cuenta eliminada');
+      _auditOpenings++;
+    });
+    _tabs.animateTo(2);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 3,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Administración'),
-          actions: [AccountMenu(api: api, onLogout: onLogout)],
-          bottom: const TabBar(tabs: [Tab(text: 'Solicitudes'), Tab(text: 'Indicadores'), Tab(text: 'Avisos')]),
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Administración'),
+        actions: [AccountMenu(api: widget.api, onLogout: widget.onLogout)],
+        bottom: TabBar(
+          controller: _tabs,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          tabs: const [Tab(text: 'Solicitudes'), Tab(text: 'Cuentas'), Tab(text: 'Auditoría'), Tab(text: 'Indicadores'), Tab(text: 'Avisos')],
         ),
-        body: SafeArea(
-          child: TabBarView(children: [
-            _DataRequests(api: api),
-            _Kpis(api: api),
-            NotificationsView(api: api),
-          ]),
-        ),
+      ),
+      body: SafeArea(
+        child: TabBarView(controller: _tabs, children: [
+          _DataRequests(api: widget.api),
+          AccountsTab(api: widget.api, onShowAudit: _showAudit),
+          AuditTab(key: ValueKey(_auditOpenings), api: widget.api, entity: _auditEntity),
+          _Kpis(api: widget.api),
+          NotificationsView(api: widget.api),
+        ]),
       ),
     );
   }

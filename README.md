@@ -39,7 +39,7 @@ Para recompilar la app web tras cambiar código Flutter: `.\iniciar.ps1 -Rebuild
 |---|---|
 | `backend/` | API Node.js/Express (monolito modular), migraciones SQL, semilla de demostración y 176 pruebas. Ver `backend/README.md`. |
 | `Dockerfile`, `render.yaml`, `ops/respaldo/` | Imagen del piloto (API + app web), servicios de Render (Virginia, PostgreSQL 18) y job de respaldo cifrado con su restauración. Paso a paso en `docs/despliegue.md`. |
-| `mobile/` | Cliente Flutter (web, Android) con 101 pruebas. Ver `mobile/README.md`. |
+| `mobile/` | Cliente Flutter (web, Android) con 105 pruebas. Ver `mobile/README.md`. |
 | `docs/ES2_Arquitectura.md` | Capítulo de arquitectura generado, por capas: BPMN (P1, P3 y P5; P2 y P4 en anexo), capa lógica (casos de uso y componentes), capa de datos (modelo y diccionario), capa física y de red (topología, infraestructura y arquitectura integral) y trazabilidad. |
 | `docs/entrega_es2/` | Las 18 figuras del capítulo, numeradas en orden para insertarlas en el informe (`indice.md`). |
 | `docs/diccionario_de_datos.md` | Diccionario de datos de las 20 tablas: columnas, reglas, índices, relaciones, disparadores, clasificación de los datos y qué pasa al eliminar una cuenta. Se genera desde el mismo esquema que la migración. |
@@ -62,7 +62,7 @@ node schema\validate.mjs
 
 ```powershell
 cd backend; npm ci; npm test            # 176 pruebas
-cd ..\mobile; flutter analyze; flutter test   # 101 pruebas
+cd ..\mobile; flutter analyze; flutter test   # 105 pruebas
 ```
 
 Además se recorrió el flujo completo en el navegador contra la API real: perfil con estatura y peso (IMC) y consentimiento, rutina recomendada, reemplazo por una rutina propia con ejercicios sugeridos, y el catálogo del preparador con su contenido pendiente, incluida la redacción y aprobación de una rutina y de una versión nueva de las reglas que la recomienda, y el catálogo de la nutricionista con una versión nueva de una pauta y de las reglas nutricionales.
