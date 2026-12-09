@@ -42,7 +42,9 @@ export function createApp({ db, config, now = () => new Date(), logger = null, w
     res.setHeader('Referrer-Policy', 'no-referrer');
     if (config.production) res.setHeader('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
     const origin = req.headers.origin;
-    if (origin) {
+    // El navegador envía Origin también desde la app web que sirve esta misma API en /app/ (el piloto en Render): ese origen
+    // siempre se admite. Detrás del proxy de Render, el protocolo real (https) llega en X-Forwarded-Proto: requiere TRUST_PROXY=1.
+    if (origin && origin !== `${req.protocol}://${req.get('host')}`) {
       const allowed = config.corsOrigins ? config.corsOrigins.includes(origin) : !config.production && LOCAL_ORIGIN.test(origin);
       if (!allowed) return res.status(403).json({ error: { code: 'ORIGIN_NOT_ALLOWED', message: 'Origen no permitido.' } });
       res.setHeader('Access-Control-Allow-Origin', origin);
@@ -65,7 +67,7 @@ export function createApp({ db, config, now = () => new Date(), logger = null, w
   const health = async (_req, res) => {
     try {
       await db.query('SELECT 1');
-      res.json({ ok: true, database: 'up', time: now().toISOString() });
+      res.json({ ok: true, database: 'up', version: config.version, time: now().toISOString() });
     } catch {
       res.status(503).json({ ok: false, database: 'down' });
     }

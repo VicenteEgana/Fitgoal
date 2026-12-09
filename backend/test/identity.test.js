@@ -199,6 +199,17 @@ describe('Límites de solicitudes y cabeceras (RNF002)', () => {
     await ctx.close();
   });
 
+  test('en producción, detrás del proxy, se admite la app web servida por la misma API y no otros orígenes', async () => {
+    const ctx = await createContext({ seed: false, config: { production: true, trustProxy: true, corsOrigins: null } });
+    const site = 'fitgoal-api.onrender.com';
+    const behindProxy = request => request.set('Host', site).set('X-Forwarded-Proto', 'https');
+    const same = await behindProxy(ctx.http.post('/api/auth/login')).set('Origin', `https://${site}`).send({ email: 'nadie@prueba.cl', password: 'Clave-incorrecta-1' });
+    assert.equal(same.status, 401, 'la solicitud llega a la API: credenciales inválidas, no origen rechazado');
+    assert.equal((await behindProxy(ctx.http.get('/api/health')).set('Origin', 'http://localhost:5000')).status, 403);
+    assert.equal((await behindProxy(ctx.http.get('/api/health')).set('Origin', `http://${site}`)).status, 403, 'el mismo sitio por HTTP no es el mismo origen');
+    await ctx.close();
+  });
+
   test('un JSON inválido o demasiado grande se rechaza sin detalles internos', async () => {
     const ctx = await createContext({ seed: false });
     const invalid = await ctx.http.post('/api/auth/login').set('Content-Type', 'application/json').send('{no es json');

@@ -1,0 +1,22 @@
+# Solo entra a la imagen lo que se compila o ejecuta: nada de datos locales, dependencias ya instaladas ni documentos.
+.git
+.github
+.claude
+.vscode
+docs
+**/node_modules
+backend/data
+backend/test
+backend/archivo
+backend/migrations/archivo
+mobile/build
+mobile/.dart_tool
+mobile/.flutter-plugins-dependencies
+mobile/android
+mobile/test
+ops
+*.md
+*.cmd
+*.ps1
+.env
+**/*.log
