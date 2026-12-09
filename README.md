@@ -37,9 +37,9 @@ Para recompilar la app web tras cambiar código Flutter: `.\iniciar.ps1 -Rebuild
 
 | Carpeta | Contenido |
 |---|---|
-| `backend/` | API Node.js/Express (monolito modular), migraciones SQL, semilla de demostración y 175 pruebas. Ver `backend/README.md`. |
+| `backend/` | API Node.js/Express (monolito modular), migraciones SQL, semilla de demostración y 176 pruebas. Ver `backend/README.md`. |
 | `Dockerfile`, `render.yaml`, `ops/respaldo/` | Imagen del piloto (API + app web), servicios de Render (Virginia, PostgreSQL 18) y job de respaldo cifrado con su restauración. Paso a paso en `docs/despliegue.md`. |
-| `mobile/` | Cliente Flutter (web, Android) con 90 pruebas. Ver `mobile/README.md`. |
+| `mobile/` | Cliente Flutter (web, Android) con 101 pruebas. Ver `mobile/README.md`. |
 | `docs/ES2_Arquitectura.md` | Capítulo de arquitectura generado, por capas: BPMN (P1, P3 y P5; P2 y P4 en anexo), capa lógica (casos de uso y componentes), capa de datos (modelo y diccionario), capa física y de red (topología, infraestructura y arquitectura integral) y trazabilidad. |
 | `docs/entrega_es2/` | Las 18 figuras del capítulo, numeradas en orden para insertarlas en el informe (`indice.md`). |
 | `docs/diccionario_de_datos.md` | Diccionario de datos de las 20 tablas: columnas, reglas, índices, relaciones, disparadores, clasificación de los datos y qué pasa al eliminar una cuenta. Se genera desde el mismo esquema que la migración. |
@@ -61,18 +61,17 @@ node schema\validate.mjs
 ## Verificación
 
 ```powershell
-cd backend; npm ci; npm test            # 175 pruebas
-cd ..\mobile; flutter analyze; flutter test   # 90 pruebas
+cd backend; npm ci; npm test            # 176 pruebas
+cd ..\mobile; flutter analyze; flutter test   # 101 pruebas
 ```
 
-Además se recorrió el flujo completo en el navegador contra la API real: perfil con estatura y peso (IMC) y consentimiento, rutina recomendada, reemplazo por una rutina propia con ejercicios sugeridos, y el catálogo del preparador con su contenido pendiente.
+Además se recorrió el flujo completo en el navegador contra la API real: perfil con estatura y peso (IMC) y consentimiento, rutina recomendada, reemplazo por una rutina propia con ejercicios sugeridos, y el catálogo del preparador con su contenido pendiente, incluida la redacción y aprobación de una rutina y de una versión nueva de las reglas que la recomienda, y el catálogo de la nutricionista con una versión nueva de una pauta y de las reglas nutricionales.
 
 ## Pendiente
 
 - El despliegue está definido (`Dockerfile`, `render.yaml`, respaldo diario y despliegue desde la CI, ver `docs/despliegue.md`), pero falta crearlo en Render: requiere cuentas, pago, el almacenamiento de respaldos fuera de Virginia y los secretos. La imagen Docker no se ha compilado en este equipo (no tiene Docker).
 - La API usa PGlite en desarrollo y `pg` con `DATABASE_URL`. La CI corre la suite completa también contra PostgreSQL 18 y ensaya el respaldo y la restauración en cada cambio; aún no hay mediciones en Render (K6, restauración ensayada en el ambiente del piloto).
 - Nutrición: existe el cálculo energético (Mifflin-St Jeor) solo para cuentas ficticias; las minutas siguen pendientes.
-- El preparador crea rutinas y reglas por la API; en la app puede crear ejercicios y aprobar, retirar y ver todo el catálogo, pero la redacción de rutinas completas en pantalla queda para un siguiente incremento.
 - Android: no hay SDK ni emulador en este equipo; solo se verificó la versión web.
 - Todo el contenido de rutinas es de demostración y no constituye prescripción: lo real lo redacta y aprueba el preparador del proyecto.
 - La estatura y el peso son datos de salud: conviene validar con el docente guía el tratamiento y la redacción del consentimiento antes del piloto. El IMC se muestra solo como referencia (no distingue músculo de grasa; ver `docs/investigacion_imc_y_ejercicio.md`). El fundamento de las divisiones (full body, upper/lower y push/pull/legs) está en `docs/investigacion_divisiones_de_entrenamiento.md`, el del horario semanal, los días de descanso y la racha, en `docs/investigacion_ideas_apps_fitness.md`, y el de las dietas y las calorías, en `docs/investigacion_alimentacion.md` (las pautas completas con gramos están en `docs/pautas_de_alimentacion.md`). El sexo y el nivel de actividad también son datos de salud: se piden con el consentimiento `datos_nutricionales`, revocable.

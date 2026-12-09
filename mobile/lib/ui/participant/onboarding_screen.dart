@@ -17,13 +17,6 @@ const _equipmentHelp = {
   'sin_equipo': 'Entrenas en casa o al aire libre, con tu peso corporal.',
   'con_equipo': 'Tienes acceso a un gimnasio, mancuernas o máquinas.',
 };
-const _sexLabels = {'masculino': 'Masculino', 'femenino': 'Femenino'};
-const _activityLabels = {
-  'sedentario': 'Sedentario (poco o nada de ejercicio)',
-  'ligero': 'Ligero (1 a 3 días por semana)',
-  'moderado': 'Moderado (3 a 5 días por semana)',
-  'intenso': 'Intenso (6 o 7 días por semana)',
-};
 
 enum _Step { objective, experience, availability, age, body, nutrition, summary }
 
@@ -284,7 +277,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               key: const Key('onb-sex'),
               initialValue: _sex,
               decoration: const InputDecoration(labelText: 'Sexo (parámetro de la fórmula)', border: OutlineInputBorder()),
-              items: [for (final entry in _sexLabels.entries) DropdownMenuItem(value: entry.key, child: Text(entry.value))],
+              items: [for (final entry in sexLabels.entries) DropdownMenuItem(value: entry.key, child: Text(entry.value))],
               onChanged: (value) => setState(() => _sex = value),
             ),
             const SizedBox(height: 12),
@@ -293,7 +286,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               initialValue: _activity,
               isExpanded: true,
               decoration: const InputDecoration(labelText: 'Nivel de actividad', border: OutlineInputBorder()),
-              items: [for (final entry in _activityLabels.entries) DropdownMenuItem(value: entry.key, child: Text(entry.value, overflow: TextOverflow.ellipsis))],
+              items: [for (final entry in activityLabels.entries) DropdownMenuItem(value: entry.key, child: Text(entry.value, overflow: TextOverflow.ellipsis))],
               onChanged: (value) => setState(() => _activity = value),
             ),
           ],
@@ -317,7 +310,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             row('Por sesión', '$_duration minutos'),
             row('Edad', '${_age.text.trim()} años'),
             row('Estatura y peso', _hasBody ? '${_height.text.trim()} cm · ${_weight.text.trim()} kg' : 'No los diste: rutinas generales de bajo impacto'),
-            if (widget.nutritionEnabled) row('Calorías', _hasNutrition ? '${_sexLabels[_sex]} · ${_activityLabels[_activity]}' : 'Sin calcular: verás porciones de referencia'),
+            if (widget.nutritionEnabled) row('Calorías', _hasNutrition ? '${sexLabels[_sex]} · ${activityLabels[_activity]}' : 'Sin calcular: verás porciones de referencia'),
           ]),
         ];
     }

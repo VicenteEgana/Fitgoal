@@ -31,6 +31,15 @@ const foodCategoryLabels = {
   'proteinas': 'Proteínas', 'lacteos': 'Lácteos', 'cereales': 'Cereales y tubérculos', 'legumbres': 'Legumbres',
   'frutas': 'Frutas', 'verduras': 'Verduras', 'grasas': 'Grasas saludables',
 };
+const sexLabels = {'masculino': 'Masculino', 'femenino': 'Femenino'};
+const activityLabels = {
+  'sedentario': 'Sedentario (poco o nada de ejercicio)',
+  'ligero': 'Ligero (1 a 3 días por semana)',
+  'moderado': 'Moderado (3 a 5 días por semana)',
+  'intenso': 'Intenso (6 o 7 días por semana)',
+};
+/// Las cinco comidas de cada día de una pauta, en orden.
+const mealLabels = {'desayuno': 'Desayuno', 'colacion': 'Colación', 'almuerzo': 'Almuerzo', 'once': 'Once', 'cena': 'Cena'};
 const dayInitials = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 const muscleGroupIcons = {
   'piernas': Icons.directions_walk, 'empuje': Icons.front_hand_outlined, 'traccion': Icons.rowing, 'core': Icons.accessibility_new,
@@ -435,6 +444,9 @@ String formatNumber(num value) {
   final whole = parts[0].replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (match) => '${match[1]}.');
   return parts.length > 1 ? '$whole,${parts[1]}' : whole;
 }
+/// Número escrito con coma o punto decimal («1,55» o «1.55»); null si no es un número (la API responde qué falta).
+num? parseDecimal(String text) => num.tryParse(text.trim().replaceAll(',', '.'));
+
 const dayNames = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const _weekdays = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
 const _months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];

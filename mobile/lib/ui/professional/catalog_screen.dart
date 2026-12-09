@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../api/api_client.dart';
 import '../common.dart';
 import '../notifications_view.dart';
+import 'rules_editor_screen.dart';
+import 'template_editor_screen.dart';
 
 const feminineStatus = {'draft': 'Borrador', 'approved': 'Aprobada', 'retired': 'Retirada'};
 const masculineStatus = {'draft': 'Borrador', 'approved': 'Aprobado', 'retired': 'Retirado'};
@@ -40,7 +42,11 @@ class CatalogScreen extends StatelessWidget {
           child: TabBarView(children: [
             _TemplatesTab(api: api),
             _ExercisesTab(api: api),
-            RulesTab(api: api),
+            RulesTab(
+              api: api,
+              describe: describeTrainingRules,
+              editor: (base) => TrainingRulesEditorScreen(api: api, base: base),
+            ),
           ]),
         ),
       ),
@@ -57,31 +63,49 @@ class _TemplatesTab extends StatelessWidget {
   const _TemplatesTab({required this.api});
   final ApiClient api;
 
+  Future<void> _create(BuildContext context, Future<void> Function() reload) async {
+    final created = await Navigator.push<Map<String, dynamic>>(context, MaterialPageRoute(builder: (_) => TemplateEditorScreen(api: api)));
+    if (created == null) return;
+    await reload();
+    if (context.mounted) showMessage(context, savedTemplateMessage(created));
+  }
+
   @override
   Widget build(BuildContext context) {
     return Loader<List<Map<String, dynamic>>>(
       load: () async => draftsFirst(((await api.get('/api/catalog/templates') as Map)['templates'] as List).cast<Map<String, dynamic>>(), 'name'),
       builder: (context, templates, reload) {
         final pending = templates.where((item) => item['status'] == 'draft').length;
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text(pending == 0 ? 'No hay rutinas pendientes de aprobación.' : '$pending ${pending == 1 ? 'rutina espera' : 'rutinas esperan'} tu aprobación.', key: const Key('templates-pending'), style: Theme.of(context).textTheme.bodySmall),
-            const SizedBox(height: 8),
-            for (final template in templates)
-              Card(
-                child: ListTile(
-                  key: Key('template-${template['id']}'),
-                  title: Text(template['name'] as String),
-                  subtitle: Text('Versión ${template['version']} · ${splitLabels[template['split']]} · ${objectiveLabels[template['objective']]} · ${bmiCategoryLabels[template['bmiCategory']]}'),
-                  trailing: StatusChip(feminineStatus[template['status']]!, color: statusColor(context, template['status'] as String)),
-                  onTap: () async {
-                    final changed = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => TemplateScreen(api: api, templateId: template['id'] as String)));
-                    if (changed == true) await reload();
-                  },
+        return Scaffold(
+          backgroundColor: Colors.transparent,
+          floatingActionButton: FloatingActionButton.extended(key: const Key('new-template'), onPressed: () => _create(context, reload), icon: const Icon(Icons.add), label: const Text('Nueva rutina')),
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+            children: [
+              Text(pending == 0 ? 'No hay rutinas pendientes de aprobación.' : '$pending ${pending == 1 ? 'rutina espera' : 'rutinas esperan'} tu aprobación.', key: const Key('templates-pending'), style: Theme.of(context).textTheme.bodySmall),
+              const SizedBox(height: 8),
+              if (templates.isEmpty)
+                const EmptyState(
+                  key: Key('templates-empty'),
+                  icon: Icons.fitness_center,
+                  title: 'Aún no hay rutinas en el catálogo',
+                  message: Text('Crea la primera con «Nueva rutina». Antes, aprueba en Ejercicios los ejercicios que usará.'),
                 ),
-              ),
-          ],
+              for (final template in templates)
+                Card(
+                  child: ListTile(
+                    key: Key('template-${template['id']}'),
+                    title: Text(template['name'] as String),
+                    subtitle: Text('Versión ${template['version']} · ${splitLabels[template['split']]} · ${objectiveLabels[template['objective']]} · ${bmiCategoryLabels[template['bmiCategory']]}'),
+                    trailing: StatusChip(feminineStatus[template['status']]!, color: statusColor(context, template['status'] as String)),
+                    onTap: () async {
+                      final changed = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => TemplateScreen(api: api, templateId: template['id'] as String)));
+                      if (changed == true) await reload();
+                    },
+                  ),
+                ),
+            ],
+          ),
         );
       },
     );
@@ -104,6 +128,14 @@ class TemplateScreen extends StatelessWidget {
     } on ApiException catch (error) {
       if (context.mounted) showMessage(context, error.message);
     }
+  }
+
+  /// Una rutina guardada no se edita: se redacta otra a partir de ella (versión nueva con el mismo código, o rutina nueva).
+  Future<void> _copy(BuildContext context, Map<String, dynamic> template) async {
+    final created = await Navigator.push<Map<String, dynamic>>(context, MaterialPageRoute(builder: (_) => TemplateEditorScreen(api: api, seed: template)));
+    if (created == null || !context.mounted) return;
+    showMessage(context, savedTemplateMessage(created));
+    Navigator.pop(context, true);
   }
 
   @override
@@ -141,6 +173,10 @@ class TemplateScreen extends StatelessWidget {
                 FilledButton(key: const Key('approve-template'), onPressed: () => _act(context, 'approve', 'Rutina aprobada: ya la ven todas las personas.'), child: const Text('Aprobar rutina')),
               if (template['status'] == 'approved')
                 OutlinedButton(key: const Key('retire-template'), onPressed: () => _act(context, 'retire', 'Rutina retirada: ya no se ofrece. Las rutinas ya iniciadas se conservan.'), child: const Text('Retirar rutina')),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(key: const Key('copy-template'), onPressed: () => _copy(context, template), icon: const Icon(Icons.copy_outlined), label: const Text('Usar como base para otra versión o rutina')),
+              const SizedBox(height: 4),
+              Text('Una rutina guardada no se edita: se redacta una versión nueva, que también pasa por tu aprobación.', style: Theme.of(context).textTheme.bodySmall),
             ],
           ),
         ),
@@ -248,6 +284,7 @@ class _ExercisesTab extends StatelessWidget {
 }
 
 /// Versiones de reglas de un ámbito (entrenamiento o nutrición), con la aprobación de las que están en borrador.
+/// Con [editor], ofrece crear una versión nueva a partir de la más reciente.
 class RulesTab extends StatelessWidget {
   const RulesTab({
     super.key,
@@ -255,45 +292,70 @@ class RulesTab extends StatelessWidget {
     this.domain = 'entrenamiento',
     this.title = 'Reglas de entrenamiento',
     this.intro = 'Las reglas indican qué rutina se recomienda para cada objetivo, nivel, equipo y categoría de IMC, qué división de la semana corresponde según el nivel y los días, y qué grupos de ejercicios se sugieren a quien arma la suya.',
+    this.editor,
+    this.describe,
   });
   final ApiClient api;
   final String domain;
   final String title;
   final String intro;
+  /// Pantalla para redactar una versión nueva a partir de [base], la versión más reciente (o null si no hay ninguna).
+  final Widget Function(Map<String, dynamic>? base)? editor;
+  /// Resumen del contenido de una versión, bajo su nota de cambio.
+  final String Function(Map<String, dynamic> content)? describe;
+
+  Future<void> _create(BuildContext context, List<Map<String, dynamic>> rules, Future<void> Function() reload) async {
+    final latest = rules.isEmpty ? null : rules.reduce((a, b) => (a['version'] as int) >= (b['version'] as int) ? a : b);
+    final created = await Navigator.push<Map<String, dynamic>>(context, MaterialPageRoute(builder: (_) => editor!(latest)));
+    if (created == null) return;
+    await reload();
+    if (context.mounted) showMessage(context, 'Reglas guardadas como borrador (versión ${created['version']}). Apruébalas para que entren en vigencia.');
+  }
 
   @override
   Widget build(BuildContext context) {
     return Loader<List<Map<String, dynamic>>>(
       load: () async => ((await api.get('/api/catalog/rules') as Map)['rules'] as List).cast<Map<String, dynamic>>().where((rule) => rule['domain'] == domain).toList(),
-      builder: (context, rules, reload) => ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(intro, style: const TextStyle(fontSize: 12)),
-          const SizedBox(height: 8),
-          for (final rule in rules)
-            Card(
-              child: ListTile(
-                key: Key('rules-${rule['id']}'),
-                title: Text('$title · versión ${rule['version']}'),
-                subtitle: Text(rule['changeNote'] as String? ?? 'Sin nota de cambio'),
-                trailing: rule['status'] == 'draft'
-                    ? FilledButton.tonal(
-                        key: Key('approve-rules-${rule['id']}'),
-                        onPressed: () async {
-                          try {
-                            await api.post('/api/catalog/rules/${rule['id']}/approve');
-                            await reload();
-                            if (context.mounted) showMessage(context, 'Reglas aprobadas: ya orientan las recomendaciones.');
-                          } on ApiException catch (error) {
-                            if (context.mounted) showMessage(context, error.message);
-                          }
-                        },
-                        child: const Text('Aprobar'),
-                      )
-                    : StatusChip(feminineStatus[rule['status']]!, color: statusColor(context, rule['status'] as String)),
+      builder: (context, rules, reload) => Scaffold(
+        backgroundColor: Colors.transparent,
+        floatingActionButton: editor == null
+            ? null
+            : FloatingActionButton.extended(key: const Key('new-rules'), onPressed: () => _create(context, rules, reload), icon: const Icon(Icons.add), label: const Text('Nueva versión')),
+        body: ListView(
+          padding: EdgeInsets.fromLTRB(16, 16, 16, editor == null ? 16 : 88),
+          children: [
+            Text(intro, style: const TextStyle(fontSize: 12)),
+            const SizedBox(height: 8),
+            if (rules.isEmpty)
+              Text(editor == null ? 'Aún no hay versiones de estas reglas.' : 'Aún no hay versiones de estas reglas. Crea la primera con «Nueva versión».', key: const Key('rules-empty')),
+            for (final rule in rules)
+              Card(
+                child: ListTile(
+                  key: Key('rules-${rule['id']}'),
+                  title: Text('$title · versión ${rule['version']}'),
+                  subtitle: Text([
+                    rule['changeNote'] as String? ?? 'Sin nota de cambio',
+                    if (describe != null && rule['content'] is Map) describe!((rule['content'] as Map).cast<String, dynamic>()),
+                  ].join('\n')),
+                  trailing: rule['status'] == 'draft'
+                      ? FilledButton.tonal(
+                          key: Key('approve-rules-${rule['id']}'),
+                          onPressed: () async {
+                            try {
+                              await api.post('/api/catalog/rules/${rule['id']}/approve');
+                              await reload();
+                              if (context.mounted) showMessage(context, 'Reglas aprobadas: ya orientan las recomendaciones.');
+                            } on ApiException catch (error) {
+                              if (context.mounted) showMessage(context, error.message);
+                            }
+                          },
+                          child: const Text('Aprobar'),
+                        )
+                      : StatusChip(feminineStatus[rule['status']]!, color: statusColor(context, rule['status'] as String)),
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -4,13 +4,6 @@ import '../../api/api_client.dart';
 import '../common.dart';
 import '../privacy_policy.dart';
 
-const _sexLabels = {'masculino': 'Masculino', 'femenino': 'Femenino'};
-const _activityLabels = {
-  'sedentario': 'Sedentario (poco o nada de ejercicio)',
-  'ligero': 'Ligero (1 a 3 días por semana)',
-  'moderado': 'Moderado (3 a 5 días por semana)',
-  'intenso': 'Intenso (6 o 7 días por semana)',
-};
 
 /// Perfil, objetivo y disponibilidad (RF001, RF002). Cada cambio crea una versión nueva.
 class ProfileTab extends StatelessWidget {
@@ -380,7 +373,7 @@ class _ProfileFormState extends State<ProfileForm> {
                   initialValue: _sex,
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Sexo (parámetro de la fórmula)', prefixIcon: Icon(Icons.wc)),
-                  items: [for (final entry in _sexLabels.entries) DropdownMenuItem(value: entry.key, child: Text(entry.value))],
+                  items: [for (final entry in sexLabels.entries) DropdownMenuItem(value: entry.key, child: Text(entry.value))],
                   onChanged: (value) => setState(() => _sex = value),
                 ),
                 const SizedBox(height: 12),
@@ -389,7 +382,7 @@ class _ProfileFormState extends State<ProfileForm> {
                   initialValue: _activity,
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Nivel de actividad', prefixIcon: Icon(Icons.directions_run)),
-                  items: [for (final entry in _activityLabels.entries) DropdownMenuItem(value: entry.key, child: Text(entry.value, overflow: TextOverflow.ellipsis))],
+                  items: [for (final entry in activityLabels.entries) DropdownMenuItem(value: entry.key, child: Text(entry.value, overflow: TextOverflow.ellipsis))],
                   onChanged: (value) => setState(() => _activity = value),
                 ),
                 if (widget.profile?['weightKg'] != null && widget.profile?['sexParam'] != null)

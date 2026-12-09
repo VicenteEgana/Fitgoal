@@ -338,7 +338,10 @@ export function nutritionRouter(ctx) {
     if (!template) fail(404, 'NOT_FOUND', 'Pauta inexistente.');
     const rows = await planRows(db, template.id);
     const days = labelDays(buildDays(rows, template.reference_kcal));
-    res.json({ mealPlan: { ...planView(template), pendingFoods: [...new Set(rows.filter(row => row.food_status !== 'approved').map(row => row.code))], weekAverage: weekAverage(days), days } });
+    // `days` muestra la pauta como la ve una persona con la energía de referencia (gramos ajustados y redondeados); `items` es la
+    // composición tal como la escribió la nutricionista, para redactar una versión nueva a partir de ella sin arrastrar redondeos.
+    const items = rows.map(row => ({ dayNo: row.day_no, meal: row.meal, position: row.position, food: row.code, name: row.name, category: row.category, grams: Number(row.grams), status: row.food_status }));
+    res.json({ mealPlan: { ...planView(template), pendingFoods: [...new Set(rows.filter(row => row.food_status !== 'approved').map(row => row.code))], weekAverage: weekAverage(days), days, items } });
   });
 
   router.post('/catalog/meal-plans', nutritionist, async (req, res) => {

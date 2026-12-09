@@ -81,7 +81,7 @@ Todas las rutas cuelgan de `/api`. Los errores siguen `{ "error": { "code", "mes
 | Alimentación | `GET /meal-plans`, `GET /meal-plans/:id`, `GET /meal-plans/:id/alternatives?dayNo=&meal=&position=` (alimentos equivalentes), `PUT /meal-plans/:id/swaps` (cambiar un alimento, en una comida o en toda la semana; el alimento original lo deshace), `DELETE /meal-plans/:id/swaps` (volver a la pauta original) | user |
 | Estimación | `GET /estimates/energy` | user (ficticio) |
 | Datos personales | `POST /data-requests`, `GET /data-requests/me`, `GET /data-requests/:id/export` | user |
-| Catálogo | `GET /catalog/exercises`, `/templates`, `/templates/:id`, `/rules`; `POST` de creación; `.../approve` y `.../retire` | lectura: trainer, nutritionist, admin · ejercicios y rutinas: trainer · reglas: trainer, nutritionist |
+| Catálogo | `GET /catalog/exercises`, `/templates`, `/templates/:id`, `/foods`, `/meal-plans`, `/meal-plans/:id` (los días ajustados a la energía de referencia y, en `items`, la composición tal como se escribió), `/rules`; `POST` de creación; `.../approve` y `.../retire` | lectura: trainer, nutritionist, admin · ejercicios y rutinas: trainer · alimentos y pautas: nutritionist · reglas: cada profesional, las de su ámbito |
 | Administración | `GET/POST/PATCH /admin/users`, `GET /admin/audit`, `GET /admin/kpis`, `GET /admin/data-requests`, `POST /admin/data-requests/:id/resolve`, `POST /admin/maintenance/run` | admin |
 
 La persona nunca ve contenido en borrador: `GET /routines` y `GET /exercises` devuelven solo lo aprobado y vigente. Lo mismo con `GET /meal-plans`: solo pautas aprobadas por la nutricionista, con los gramos ajustados a las calorías del objetivo cuando la persona dio sus datos y consentimientos (`src/lib/energy.js` y `src/lib/meal-plans.js`). Si a la persona le falta un alimento, lo cambia por otro aprobado del mismo grupo que esa pauta incluye, con los gramos que aportan la misma energía; el cambio se guarda en `meal_plan_swaps` y un disparador de la base impide reemplazos de otro grupo. Si la persona no puede hacer una sesión, la cambia a otro día libre: desde hoy hasta 6 días después de su fecha (o de hoy, si ya venció), solo si no está registrada y venció hace 7 días o menos; nunca a un día pasado. `training_sessions.rescheduled_from` guarda la fecha original: ese día queda como «movida» en el horario y la racha (no suma ni corta) y la sesión cuenta en su nueva fecha para la adherencia. Si al iniciar la API la base local es de una versión anterior del modelo (faltan tablas o columnas), el servidor lo avisa: ejecuta `npm run reset-demo`. `node src/seed/export-meal-plans.js` escribe las pautas completas en `docs/pautas_de_alimentacion.md`.
@@ -93,7 +93,7 @@ La persona nunca ve contenido en borrador: `GET /routines` y `GET /exercises` de
 ## Pruebas
 
 ```powershell
-npm test      # 175 pruebas, usan una base PGlite en memoria y un reloj inyectable
+npm test      # 176 pruebas, usan una base PGlite en memoria y un reloj inyectable
 $env:TEST_DATABASE_URL='postgres://...'; npm test   # la misma suite contra PostgreSQL (un esquema por contexto); la CI lo hace con PostgreSQL 18
 ```
 
@@ -101,4 +101,4 @@ Cubren identidad (consentimientos, rotación y reutilización de refresh, límit
 
 ## Alcance pendiente
 
-La redacción de rutinas completas desde la app del preparador, la creación de cuentas del equipo desde la app de administración y las mediciones en el ambiente desplegado (carga y restauración) quedan fuera de este avance. El despliegue en Render, el respaldo y la restauración están en `../docs/despliegue.md`.
+Las minutas y la revisión nutricional, la creación de cuentas del equipo desde la app de administración y las mediciones en el ambiente desplegado (carga y restauración) quedan fuera de este avance. El despliegue en Render, el respaldo y la restauración están en `../docs/despliegue.md`.
