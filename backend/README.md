@@ -11,7 +11,7 @@ npm start          # http://127.0.0.1:3000 · /app/ sirve el cliente Flutter de 
 
 Sin `DATABASE_URL`, la API usa **PGlite** (PostgreSQL 18.3 compilado a WASM) en `data/pgdata`, aplica las migraciones y, si no es producción, crea datos de demostración ficticios (cuentas `admin@`, `preparador@`, `nutricionista@` y `participante@fitgoal.demo`; contraseña en `src/seed/demo.js`; 39 ejercicios y 156 rutinas aprobadas por objetivo, nivel, equipo, categoría de IMC y división (full body, upper/lower y push/pull/legs), 57 alimentos, 4 pautas de alimentación de 7 días, reglas de entrenamiento y nutricionales vigentes, y un ejercicio y una rutina en borrador). Con `DATABASE_URL` usa `pg` contra PostgreSQL con las mismas migraciones y sin semilla.
 
-`npm run reset-demo` borra solo la base local de desarrollo (se niega si hay `DATABASE_URL`). `npm run migrate` aplica las migraciones pendientes.
+`npm run reset-demo` borra solo la base local de desarrollo (se niega si hay `DATABASE_URL`). `npm run migrate` aplica las migraciones pendientes. `npm run crear-cuenta -- <admin|preparador|nutricionista> <correo>` crea una cuenta del equipo desde la consola (en un ambiente nuevo, la primera de administración) y `npm run reaplicar-eliminaciones` reaplica, tras restaurar un respaldo, las eliminaciones posteriores a la copia (`../docs/despliegue.md`).
 
 ### Variables de entorno
 
@@ -22,7 +22,10 @@ Sin `DATABASE_URL`, la API usa **PGlite** (PostgreSQL 18.3 compilado a WASM) en 
 | `DATABASE_URL` | PostgreSQL gestionado; sin ella se usa PGlite. |
 | `JWT_SECRET`, `PSEUDONYM_SECRET` | Obligatorios en producción (≥ 32 caracteres). En desarrollo se generan secretos efímeros. |
 | `CORS_ORIGIN` | Lista separada por comas. Sin ella solo se aceptan orígenes `localhost`, `127.0.0.1` y `[::1]`. |
-| `TRUST_PROXY=1` | Confía en `X-Forwarded-For` detrás de un proxy (para los límites por IP). |
+| `TRUST_PROXY=1` | Confía en `X-Forwarded-For` y `X-Forwarded-Proto` detrás de un proxy (límites por IP y reconocer la app web del mismo origen). |
+| `DATA_ENCRYPTION_KEY` | Clave AES-256 de los datos de salud (64 caracteres hexadecimales o 32 bytes en base64). Obligatoria en producción; en desarrollo se crea junto a la base local. |
+| `FITGOAL_SEED_DEMO` | `1` fuerza los datos de demostración y `0` los evita. Nunca en el piloto: las cuentas de demostración tienen una contraseña pública. |
+| `RENDER_GIT_COMMIT` | Commit desplegado (lo entrega Render); `/health` informa sus 7 primeros caracteres. |
 | `WEIGHT_TRACKING_ENABLED=1` | Permite registrar peso en cuentas reales (por defecto solo en cuentas ficticias). |
 | `ALLOW_FICTITIOUS_REGISTRATION` | Permite crear cuentas ficticias desde el registro (por defecto sí fuera de producción). |
 | `FITGOAL_DATA_DIR`, `FITGOAL_TIMEZONE` | Carpeta de PGlite y zona horaria de las sesiones (`America/Santiago`). |
@@ -90,11 +93,12 @@ La persona nunca ve contenido en borrador: `GET /routines` y `GET /exercises` de
 ## Pruebas
 
 ```powershell
-npm test      # 168 pruebas, usan una base PGlite en memoria y un reloj inyectable
+npm test      # 176 pruebas, usan una base PGlite en memoria y un reloj inyectable
+$env:TEST_DATABASE_URL='postgres://...'; npm test   # la misma suite contra PostgreSQL (un esquema por contexto); la CI lo hace con PostgreSQL 18
 ```
 
 Cubren identidad (consentimientos, rotación y reutilización de refresh, límites), perfil versionado, estatura, peso e IMC con consentimiento, catálogo (borrador, aprobación, retiro, versiones y reglas con referencias válidas), recomendaciones (IMC y división de la semana) y biblioteca, calorías por objetivo y pautas de alimentación, cambio de alimentos por equivalentes, catálogo nutricional, inicio de rutinas (recomendada y propia, límites seguros, reemplazo, inmutabilidad), seguimiento, adherencia y cambio de una sesión a otro día, derechos sobre datos (plazos, prórroga, eliminación), administración e indicadores, y una prueba de humo del servidor.
 
 ## Alcance pendiente
 
-Minutas y revisión nutricional, despliegue (Dockerfile, Render, CI), pruebas de carga y copia de seguridad real contra un PostgreSQL gestionado quedan fuera de este avance.
+Las minutas y la revisión nutricional, la creación de cuentas del equipo desde la app de administración y las mediciones en el ambiente desplegado (carga y restauración) quedan fuera de este avance. El despliegue en Render, el respaldo y la restauración están en `../docs/despliegue.md`.

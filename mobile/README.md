@@ -32,7 +32,7 @@ flutter build web --base-href=/app/ --no-web-resources-cdn --dart-define=API_BAS
 
 | `--dart-define` | Efecto |
 |---|---|
-| `API_BASE_URL` | Dirección de la API (por defecto `http://127.0.0.1:3000`). En el emulador Android estándar, `http://10.0.2.2:3000`. |
+| `API_BASE_URL` | Dirección de la API (por defecto `http://127.0.0.1:3000`). En el emulador Android estándar, `http://10.0.2.2:3000`. Vacía (`--dart-define=API_BASE_URL=`), la app web usa el mismo origen que la sirve: así la compila la imagen del piloto. |
 | `DEMO_MODE=true` | Muestra la opción «Cuenta de demostración (datos ficticios)» en el registro, que habilita la estimación energética de prueba. Debe omitirse en una compilación real. |
 
 ## Comportamiento relevante

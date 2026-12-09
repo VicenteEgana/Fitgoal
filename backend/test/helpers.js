@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import supertest from 'supertest';
 import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
@@ -9,6 +10,27 @@ export const PASSWORD = 'Clave-de-prueba-2026';
 export const POLICY = 'politica-datos-2026-10-v1';
 export const PROFILE = { age: 30, objective: 'bajar', level: 'principiante', days: [1, 3, 5], durationMinutes: 30, equipment: 'sin_equipo' };
 const RELAXED = { perMinute: 1_000_000, authFailures: 1000, authWindowMinutes: 15 };
+const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL ?? null;
+
+/**
+ * Base aislada para un contexto: PGlite en memoria o, si TEST_DATABASE_URL está definida (la CI la apunta a PostgreSQL 18),
+ * un esquema propio en ese servidor, con el mismo controlador `pg` que usa el piloto, que se borra al cerrar.
+ */
+async function isolatedDatabase() {
+  if (!TEST_DATABASE_URL) return createDatabase({ memory: true });
+  const schema = `prueba_${randomUUID().replaceAll('-', '')}`;
+  const admin = await createDatabase({ databaseUrl: TEST_DATABASE_URL, pool: { max: 1 } });
+  await admin.query(`CREATE SCHEMA ${schema}`);
+  const db = await createDatabase({ databaseUrl: TEST_DATABASE_URL, pool: { max: 4, options: `-c search_path=${schema}` } });
+  return {
+    ...db,
+    async close() {
+      await db.close();
+      await admin.query(`DROP SCHEMA ${schema} CASCADE`);
+      await admin.close();
+    },
+  };
+}
 
 /**
  * Crea una API aislada con PostgreSQL en memoria y un reloj controlable (lunes 2 de noviembre de 2026, 12:00 en Chile).
@@ -16,7 +38,7 @@ const RELAXED = { perMinute: 1_000_000, authFailures: 1000, authWindowMinutes: 1
  */
 export async function createContext({ seed = true, config: overrides = {}, limits = RELAXED, start = '2026-11-02T15:00:00Z' } = {}) {
   const config = loadConfig({ NODE_ENV: 'test', JWT_SECRET: 'j'.repeat(40), PSEUDONYM_SECRET: 'p'.repeat(40) }, { allowFictitiousRegistration: true, rateLimit: limits, ...overrides });
-  const db = await createDatabase({ memory: true });
+  const db = await isolatedDatabase();
   await migrate(db);
   if (seed) await seedDemo(db, config);
   const clock = { current: new Date(start) };

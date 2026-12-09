@@ -11,7 +11,9 @@
     "start": "node src/server.js",
     "test": "node --test \"test/**/*.test.js\"",
     "migrate": "node src/migrate-cli.js",
-    "reset-demo": "node src/reset-demo.js"
+    "reset-demo": "node src/reset-demo.js",
+    "crear-cuenta": "node src/create-account.js",
+    "reaplicar-eliminaciones": "node src/reapply-erasures.js"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.8",

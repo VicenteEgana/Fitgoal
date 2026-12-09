@@ -10,15 +10,16 @@ export const MIGRATIONS_DIR = fileURLToPath(new URL('../migrations/', import.met
  *  - Sin DATABASE_URL → PGlite, el motor de PostgreSQL en proceso, para desarrollo local y pruebas.
  * Ambos ejecutan el mismo SQL y las mismas migraciones.
  */
-export async function createDatabase({ databaseUrl = null, dataDir = null, memory = false } = {}) {
-  if (databaseUrl) return createPgDatabase(databaseUrl);
-  return createPgliteDatabase({ dataDir, memory });
+export async function createDatabase({ databaseUrl = null, dataDir = null, memory = false, pool = {}, loadDataDir = null } = {}) {
+  if (databaseUrl) return createPgDatabase(databaseUrl, pool);
+  return createPgliteDatabase({ dataDir, memory, loadDataDir });
 }
 
-async function createPgliteDatabase({ dataDir, memory }) {
+async function createPgliteDatabase({ dataDir, memory, loadDataDir }) {
   const { PGlite } = await import('@electric-sql/pglite');
   if (!memory && dataDir) mkdirSync(dataDir, { recursive: true });
-  const engine = new PGlite(memory ? undefined : dataDir);
+  // loadDataDir parte de una copia de otra base en proceso (snapshot); las pruebas de restauración la usan como respaldo.
+  const engine = memory ? new PGlite(loadDataDir ? { loadDataDir } : undefined) : new PGlite(dataDir);
   await engine.waitReady;
   const wrap = target => ({
     async query(text, params = []) {
@@ -32,13 +33,33 @@ async function createPgliteDatabase({ dataDir, memory }) {
     ...wrap(engine),
     exec: sql => engine.exec(sql),
     transaction: fn => engine.transaction(tx => fn(wrap(tx))),
+    snapshot: () => engine.dumpDataDir('none'),
     close: () => engine.close(),
   };
 }
 
-async function createPgDatabase(connectionString) {
+/**
+ * Tipos que `pg` entrega igual que PGlite, para que el código vea los mismos valores con los dos motores:
+ *  - bigint (identidades de audit_log y usage_events) como número, no como texto;
+ *  - date como medianoche UTC, no como medianoche de la zona horaria del proceso (que correría el día al formatearlo).
+ * numeric sigue llegando como texto en ambos.
+ */
+export function pgTypeParsers(types) {
+  return {
+    getTypeParser(oid, format) {
+      if (format !== 'binary' && oid === types.builtins.INT8) return value => Number(value);
+      if (format !== 'binary' && oid === types.builtins.DATE) return value => new Date(`${value}T00:00:00Z`);
+      return types.getTypeParser(oid, format);
+    },
+  };
+}
+
+async function createPgDatabase(connectionString, poolOptions) {
   const { default: pg } = await import('pg');
-  const pool = new pg.Pool({ connectionString, max: 10, connectionTimeoutMillis: 5000, statement_timeout: 5000 });
+  const pool = new pg.Pool({ connectionString, max: 10, connectionTimeoutMillis: 5000, statement_timeout: 5000, types: pgTypeParsers(pg.types), ...poolOptions });
+  // Una conexión inactiva que se corta (reinicio o mantenimiento de la base) emite «error» en el pool: sin este manejador, el proceso se cae.
+  // El pool la descarta y abre otra en la siguiente consulta.
+  pool.on('error', error => console.error(`Conexión a PostgreSQL perdida: ${error.message}`));
   const wrap = client => ({
     async query(text, params = []) {
       const result = await client.query(text, params);
