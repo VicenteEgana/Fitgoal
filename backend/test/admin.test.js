@@ -48,6 +48,48 @@ describe('Administración, auditoría e indicadores (RF010, K1, K3, K5)', () => 
     assert.equal((await (await ctx.register()).api.get('/api/admin/audit')).status, 403);
   });
 
+  test('la auditoría se filtra por período en días locales, se pagina hacia atrás y solo muestra el correo del equipo', async () => {
+    const fresh = await createContext({ seed: false, start: '2026-11-02T15:00:00Z' });
+    const boss = await fresh.createStaff('admin');
+    const signIn = async () => fresh.as((await fresh.login(boss.email, PASSWORD)).accessToken);
+    const create = async () => (await (await signIn()).post('/api/admin/users').send({ email: fresh.email('equipo'), password: PASSWORD, role: 'trainer' })).body.user.id;
+    const first = await create(); // 2 nov, 12:00 en Santiago
+    fresh.clock.current = new Date('2026-11-03T02:30:00Z'); // todavía 2 nov (23:30) en Santiago
+    const late = await create();
+    fresh.clock.current = new Date('2026-11-03T15:00:00Z'); // 3 nov
+    const next = await create();
+    const person = await fresh.register();
+    await fresh.login(person.email, PASSWORD);
+    const api = await signIn();
+    const created = `actorId=${boss.id}&action=user.created`;
+    const ids = async query => (await api.get(`/api/admin/audit?${created}&${query}`)).body.events.map(event => event.entityId);
+
+    assert.deepEqual(await ids('from=2026-11-02&to=2026-11-02'), [late, first], 'el día local incluye las 23:30 aunque en UTC ya sea 3 nov');
+    assert.deepEqual(await ids('from=2026-11-03'), [next]);
+    assert.deepEqual(await ids('to=2026-11-01'), []);
+
+    const page1 = (await api.get(`/api/admin/audit?${created}&limit=2`)).body;
+    assert.deepEqual(page1.events.map(event => event.entityId), [next, late]);
+    assert.ok(page1.nextBefore);
+    const page2 = (await api.get(`/api/admin/audit?${created}&limit=2&before=${page1.nextBefore}`)).body;
+    assert.deepEqual(page2.events.map(event => event.entityId), [first]);
+    assert.equal(page2.nextBefore, null, 'la última página no ofrece más');
+
+    const events = (await api.get('/api/admin/audit')).body.events;
+    const byBoss = events.filter(event => event.actorId === boss.id);
+    assert.ok(byBoss.length >= 3 && byBoss.every(event => event.actorEmail === boss.email));
+    const opened = events.find(event => event.action === 'session.opened' && event.actorId === person.user.id);
+    assert.equal(opened.actorRole, 'user');
+    assert.equal(opened.actorEmail, null, 'un participante aparece por su rol, sin su correo');
+
+    for (const [query, code] of [['from=2026-13-01', 'INVALID_DATE'], ['to=ayer', 'INVALID_DATE'], ['from=2026-11-03&to=2026-11-02', 'INVALID_PERIOD'], ['before=abc', 'INVALID_CURSOR'], ['before=0', 'INVALID_CURSOR']]) {
+      const response = await api.get(`/api/admin/audit?${query}`);
+      assert.equal(response.status, 400, query);
+      assert.equal(response.body.error.code, code, query);
+    }
+    await fresh.close();
+  });
+
   test('la bitácora no se puede modificar ni borrar', async () => {
     await assert.rejects(ctx.db.query("UPDATE audit_log SET action = 'x.y'"), /solo anexado/);
     await assert.rejects(ctx.db.query('DELETE FROM audit_log'), /solo anexado/);

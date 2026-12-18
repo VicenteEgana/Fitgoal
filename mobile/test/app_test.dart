@@ -2,6 +2,8 @@ import 'package:fitgoal/api/api_client.dart';
 import 'package:fitgoal/api/token_store.dart';
 import 'package:fitgoal/app.dart';
 import 'package:fitgoal/settings.dart';
+import 'package:fitgoal/ui/admin/accounts_tab.dart' show generatePassword;
+import 'package:fitgoal/ui/admin/audit_tab.dart' show auditDetail, isoDay, parseChileanDate;
 import 'package:fitgoal/ui/common.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1933,10 +1935,226 @@ void main() {
         }});
       await pumpApp(tester, server);
       await signIn(tester, email: 'admin@prueba.cl');
+      // En un teléfono la barra de pestañas se desplaza: Indicadores queda a la derecha.
+      await tester.ensureVisible(find.text('Indicadores'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Indicadores'));
       await tester.pumpAndSettle();
       expect(find.text('75 %  (3 de 4)'), findsOneWidget);
       expect(find.text('Sin mediciones'), findsNWidgets(2));
+    });
+
+    Map<String, dynamic> account(String id, String? email, String role, {String status = 'active', bool fictitious = false, String? enrolledAt}) => {
+      'id': id, 'email': email, 'role': role, 'status': status, 'isFictitious': fictitious, 'enrolledAt': enrolledAt, 'createdAt': '2026-11-01T12:00:00.000Z',
+    };
+
+    testWidgets('administración crea cuentas del equipo; si la API las rechaza, el error queda en el diálogo (CU-26)', (tester) async {
+      final users = [account('u-1', 'admin@prueba.cl', 'admin')];
+      final server = FakeServer()
+        ..on('POST', '/api/auth/login', (_, _) => session('admin'))
+        ..get('/api/admin/data-requests', {'requests': []})
+        ..on('GET', '/api/admin/users', (_, _) => {'users': users})
+        ..on('POST', '/api/admin/users', (_, body) {
+          if (body!['email'] == 'repetido@prueba.cl') return FakeResponse(409, error('EMAIL_IN_USE', 'Ya existe una cuenta con ese correo.'));
+          final user = account('u-${users.length + 1}', body['email'] as String, body['role'] as String);
+          users.insert(0, user);
+          return FakeResponse(201, {'user': user});
+        });
+      await pumpApp(tester, server);
+      await signIn(tester, email: 'admin@prueba.cl');
+      await tester.tap(find.text('Cuentas'));
+      await tester.pumpAndSettle();
+      expect(find.text('admin@prueba.cl (tú)'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('new-account')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('new-account-email')), 'repetido@prueba.cl');
+      await tester.tap(find.byKey(const Key('generate-password')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('save-account')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('new-account-error')), findsOneWidget, reason: 'el diálogo sigue abierto con el motivo');
+      expect(find.text('Ya existe una cuenta con ese correo.'), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('new-account-email')), 'nutri@prueba.cl');
+      await tester.tap(find.byKey(const Key('new-account-role')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Nutricionista').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('save-account')));
+      await tester.pumpAndSettle();
+      final sent = server.calledTo('POST', '/api/admin/users').last.body!;
+      expect([sent['email'], sent['role'], (sent['password'] as String).length], ['nutri@prueba.cl', 'nutritionist', 16]);
+      expect(find.text('Cuenta creada: nutri@prueba.cl (Nutricionista).'), findsOneWidget);
+      expect(find.text('nutri@prueba.cl'), findsOneWidget);
+    });
+
+    testWidgets('administración cambia roles y bloquea o desbloquea cuentas ajenas, y filtra por rol y correo (CU-26)', (tester) async {
+      final users = [
+        account('u-1', 'admin@prueba.cl', 'admin'),
+        account('t-1', 'prepa@prueba.cl', 'trainer'),
+        account('p-1', 'persona@prueba.cl', 'user', status: 'blocked', fictitious: true, enrolledAt: '2026-11-01T12:00:00.000Z'),
+        account('d-1', null, 'user', status: 'deleted'),
+      ];
+      Map<String, dynamic> user(String id) => users.firstWhere((item) => item['id'] == id);
+      final server = FakeServer()
+        ..on('POST', '/api/auth/login', (_, _) => session('admin'))
+        ..get('/api/admin/data-requests', {'requests': []})
+        ..on('GET', '/api/admin/users', (request, _) {
+          final role = request.url.queryParameters['role'];
+          return {'users': [for (final item in users) if (role == null || item['role'] == role) item]};
+        });
+      for (final id in ['t-1', 'p-1']) {
+        server.on('PATCH', '/api/admin/users/$id', (_, body) {
+          if (body!['role'] == 'admin') return FakeResponse(409, error('ROLE_IN_USE', 'No se puede cambiar el rol de una cuenta que ya aprobó contenido del catálogo: crea una cuenta nueva.'));
+          user(id).addAll(body);
+          return {'user': user(id)};
+        });
+      }
+      await pumpApp(tester, server, size: const Size(420, 1400)); // alto: las cuatro cuentas caben sin desplazar
+      await signIn(tester, email: 'admin@prueba.cl');
+      await tester.tap(find.text('Cuentas'));
+      await tester.pumpAndSettle();
+      expect(find.text('admin@prueba.cl (tú)'), findsOneWidget);
+      expect(find.byKey(const Key('account-actions-u-1')), findsNothing, reason: 'nadie modifica su propia cuenta');
+      expect(find.textContaining('ficticia · inscrita en el piloto'), findsOneWidget);
+      expect(find.byKey(const Key('blocked-p-1')), findsOneWidget);
+      expect(find.text('Cuenta eliminada'), findsOneWidget);
+      expect(find.byKey(const Key('account-d-1')), findsOneWidget);
+      expect(find.byKey(const Key('account-actions-d-1')), findsNothing, reason: 'una cuenta eliminada no tiene acciones');
+
+      await press(tester, find.byKey(const Key('account-actions-t-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bloquear'));
+      await tester.pumpAndSettle();
+      expect(server.calledTo('PATCH', '/api/admin/users/t-1'), isEmpty, reason: 'pide confirmar antes de bloquear');
+      await tester.tap(find.byKey(const Key('confirm-block')));
+      await tester.pumpAndSettle();
+      expect(server.calledTo('PATCH', '/api/admin/users/t-1').single.body, {'status': 'blocked'});
+      expect(find.byKey(const Key('blocked-t-1')), findsOneWidget);
+
+      await press(tester, find.byKey(const Key('account-actions-p-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Desbloquear'));
+      await tester.pumpAndSettle();
+      expect(server.calledTo('PATCH', '/api/admin/users/p-1').single.body, {'status': 'active'});
+      expect(find.byKey(const Key('blocked-p-1')), findsNothing);
+
+      await press(tester, find.byKey(const Key('account-actions-t-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cambiar rol'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('role-choice')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Administración').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirm-role')));
+      await tester.pumpAndSettle();
+      expect(server.calledTo('PATCH', '/api/admin/users/t-1').last.body, {'role': 'admin'});
+      expect(find.textContaining('crea una cuenta nueva'), findsOneWidget, reason: 'se explica por qué no se cambió');
+      expect(user('t-1')['role'], 'trainer');
+
+      await press(tester, find.byKey(const Key('role-filter-trainer')));
+      await tester.pumpAndSettle();
+      expect(find.text('prepa@prueba.cl'), findsOneWidget);
+      expect(find.text('persona@prueba.cl'), findsNothing);
+      await press(tester, find.byKey(const Key('role-filter-all')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('account-search')), 'PERSO');
+      await tester.pumpAndSettle();
+      expect(find.text('persona@prueba.cl'), findsOneWidget);
+      expect(find.text('prepa@prueba.cl'), findsNothing);
+    });
+
+    testWidgets('la auditoría muestra quién hizo qué, filtra por entidad, período y actor, y carga eventos anteriores (CU-28)', (tester) async {
+      final queries = <Map<String, String>>[];
+      Map<String, dynamic> event(int id, String action, String entityType, String entityId, {String? actorId, String? actorRole, String? actorEmail, int? version, Map<String, dynamic> detail = const {}}) => {
+        'id': id, 'occurredAt': '2026-11-02T15:00:00.000Z', 'actorId': actorId, 'actorRole': actorRole, 'actorEmail': actorEmail,
+        'action': action, 'entityType': entityType, 'entityId': entityId, 'entityVersion': version, 'detail': detail,
+      };
+      final server = FakeServer()
+        ..on('POST', '/api/auth/login', (_, _) => session('admin'))
+        ..get('/api/admin/data-requests', {'requests': []})
+        ..on('GET', '/api/admin/audit', (request, _) {
+          final query = request.url.queryParameters;
+          queries.add(query);
+          if (query['before'] == '11') {
+            return {'events': [event(10, 'user.created', 'user', 'f0e1d2c3-0000-4000-8000-000000000000', actorId: 'u-1', actorRole: 'admin', actorEmail: 'admin@prueba.cl', detail: {'role': 'trainer'})], 'nextBefore': null};
+          }
+          return {
+            'events': [
+              event(12, 'template.approved', 'template', 'a1b2c3d4-0000-4000-8000-000000000000', actorId: 't-1', actorRole: 'trainer', actorEmail: 'prepa@prueba.cl', version: 2),
+              event(11, 'session.opened', 'user', 'p1p1p1p1-0000-4000-8000-000000000000', actorId: 'p1p1p1p1-0000-4000-8000-000000000000', actorRole: 'user'),
+            ],
+            'nextBefore': '11',
+          };
+        });
+      await pumpApp(tester, server);
+      await signIn(tester, email: 'admin@prueba.cl');
+      await tester.tap(find.text('Auditoría'));
+      await tester.pumpAndSettle();
+      expect(queries.single, {'limit': '50'});
+      expect(find.text('Rutina del catálogo aprobada'), findsOneWidget);
+      expect(find.textContaining('Por: Preparador físico · prepa@prueba.cl'), findsOneWidget);
+      expect(find.textContaining('Rutina del catálogo v2 · a1b2c3d4'), findsOneWidget);
+      expect(find.textContaining('Por: Participante · p1p1p1p1\n'), findsOneWidget, reason: 'de un participante se muestra el rol y el identificador, sin correo');
+
+      await press(tester, find.byKey(const Key('audit-more')));
+      await tester.pumpAndSettle();
+      expect(queries.last, {'limit': '50', 'before': '11'});
+      expect(find.text('Cuenta del equipo creada'), findsOneWidget);
+      expect(find.textContaining('rol: Preparador físico'), findsOneWidget);
+      expect(find.byKey(const Key('audit-more')), findsNothing, reason: 'no hay más páginas');
+
+      await press(tester, find.byKey(const Key('audit-entity')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ejercicio').last);
+      await tester.pumpAndSettle();
+      expect(queries.last, {'entityType': 'exercise', 'limit': '50'});
+
+      await press(tester, find.byKey(const Key('period-7')));
+      await tester.pumpAndSettle();
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      expect([queries.last['from'], queries.last['to']], [isoDay(today.subtract(const Duration(days: 6))), isoDay(today)]);
+
+      await press(tester, find.byKey(const Key('period-custom')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('period-from')), '31-02-2026');
+      await tester.enterText(find.byKey(const Key('period-to')), '5-11-2026');
+      await tester.tap(find.byKey(const Key('apply-period')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('period-error')), findsOneWidget, reason: 'el 31 de febrero no existe');
+      final before = queries.length;
+      await tester.enterText(find.byKey(const Key('period-from')), '1/11/2026');
+      await tester.tap(find.byKey(const Key('apply-period')));
+      await tester.pumpAndSettle();
+      expect(queries.length, before + 1);
+      expect(queries.last, {'entityType': 'exercise', 'from': '2026-11-01', 'to': '2026-11-05', 'limit': '50'});
+      expect(find.text('1-11-2026 al 5-11-2026'), findsOneWidget);
+
+      await press(tester, find.byKey(const Key('audit-actions-12')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ver solo este actor'));
+      await tester.pumpAndSettle();
+      expect(queries.last['actorId'], 't-1');
+      expect(find.text('Actor: Preparador físico · prepa@prueba.cl'), findsOneWidget);
+      await press(tester, find.descendant(of: find.byKey(const Key('actor-filter')), matching: find.byType(Icon)).last);
+      await tester.pumpAndSettle();
+      expect(queries.last.containsKey('actorId'), isFalse);
+      expect(find.byKey(const Key('actor-filter')), findsNothing);
+    });
+
+    test('fechas del período de auditoría y contraseña inicial de una cuenta', () {
+      expect(parseChileanDate('4-11-2026'), DateTime(2026, 11, 4));
+      expect(parseChileanDate('04/11/2026'), DateTime(2026, 11, 4));
+      expect(parseChileanDate('31-02-2026'), isNull);
+      expect(parseChileanDate('2026-11-04'), isNull);
+      expect(isoDay(DateTime(2026, 1, 5)), '2026-01-05');
+      expect(auditDetail({'status': 'blocked', 'replaced': true, 'nuevo': 3}), 'estado: bloqueada · reemplazó otra rutina: sí · nuevo: 3');
+      final password = generatePassword();
+      expect(password.length, 16);
+      expect(password, isNot(matches(RegExp('[0O1lI]'))), reason: 'sin caracteres que se confunden');
     });
 
   });
