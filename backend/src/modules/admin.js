@@ -7,7 +7,7 @@ import { hashPassword, pseudonymOf, validatePassword } from '../lib/security.js'
 import { addDays, localDate } from '../lib/time.js';
 import { eraseUser } from './datarights.js';
 import { normalizeEmail } from './identity.js';
-import { uuidParam } from '../lib/validate.js';
+import { isIsoDate, uuidParam } from '../lib/validate.js';
 
 const STAFF_ROLES = ['trainer', 'nutritionist', 'admin'];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -128,15 +128,46 @@ export function adminRouter(ctx) {
     }
   });
 
+  /**
+   * Bitácora filtrable por entidad, acción, actor y período (CU-28). `from` y `to` son días locales (AAAA-MM-DD) de la zona
+   * del servicio, ambos incluidos. `before` pide la página siguiente: los eventos con número menor al indicado. El correo del
+   * actor solo se muestra para cuentas del equipo; un participante aparece por su rol y su identificador.
+   */
   router.get('/admin/audit', admin, async (req, res) => {
     const filters = [];
     const params = [];
+    // Cada «$?» del fragmento toma el siguiente valor, en orden.
+    const add = (sql, ...values) => filters.push(sql.replace(/\$\?/g, () => {
+      params.push(values.shift());
+      return `$${params.length}`;
+    }));
     for (const [query, column] of [['entityType', 'entity_type'], ['entityId', 'entity_id'], ['action', 'action'], ['actorId', 'actor_id']]) {
-      if (req.query[query]) { params.push(req.query[query]); filters.push(`${column}${query.endsWith('Id') ? '::text' : ''} = $${params.length}`); }
+      if (req.query[query]) add(`a.${column}${query.endsWith('Id') ? '::text' : ''} = $?`, String(req.query[query]));
     }
-    const limit = Math.min(Number(req.query.limit) || 100, 500);
-    const rows = (await db.query(`SELECT * FROM audit_log ${filters.length ? `WHERE ${filters.join(' AND ')}` : ''} ORDER BY id DESC LIMIT ${limit}`, params)).rows;
-    res.json({ events: rows.map(row => ({ id: row.id, occurredAt: row.occurred_at, actorId: row.actor_id, actorRole: row.actor_role, action: row.action, entityType: row.entity_type, entityId: row.entity_id, entityVersion: row.entity_version, detail: row.detail })) });
+    const { from, to, before } = req.query;
+    for (const [label, value] of [['desde', from], ['hasta', to]]) {
+      if (value !== undefined && !isIsoDate(value)) fail(400, 'INVALID_DATE', `La fecha «${label}» debe tener el formato AAAA-MM-DD.`);
+    }
+    if (from && to && from > to) fail(400, 'INVALID_PERIOD', 'La fecha «desde» no puede ser posterior a «hasta».');
+    if (from) add('a.occurred_at >= ($?::date)::timestamp AT TIME ZONE $?', from, config.timezone);
+    if (to) add('a.occurred_at < ($?::date + 1)::timestamp AT TIME ZONE $?', to, config.timezone);
+    if (before !== undefined) {
+      if (typeof before !== 'string' || !/^[1-9]\d{0,17}$/.test(before)) fail(400, 'INVALID_CURSOR', 'El parámetro «before» debe ser el número de un evento.');
+      add('a.id < $?::bigint', before);
+    }
+    const limit = Math.min(Math.max(Math.trunc(Number(req.query.limit)) || 100, 1), 500);
+    const rows = (await db.query(
+      `SELECT a.*, u.email AS actor_email FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id
+        ${filters.length ? `WHERE ${filters.join(' AND ')}` : ''} ORDER BY a.id DESC LIMIT ${limit}`, params)).rows;
+    // Solo se muestra el correo de quien actuó como parte del equipo, y nunca el de una cuenta eliminada.
+    const actorEmail = row => (STAFF_ROLES.includes(row.actor_role) && row.actor_email && !row.actor_email.startsWith('eliminado-') ? row.actor_email : null);
+    res.json({
+      events: rows.map(row => ({
+        id: row.id, occurredAt: row.occurred_at, actorId: row.actor_id, actorRole: row.actor_role, actorEmail: actorEmail(row),
+        action: row.action, entityType: row.entity_type, entityId: row.entity_id, entityVersion: row.entity_version, detail: row.detail,
+      })),
+      nextBefore: rows.length === limit ? String(rows.at(-1).id) : null,
+    });
   });
 
   /** Indicadores medibles desde la API, con numerador y denominador. K6 y K7 se miden fuera (k6 y sondeo externo). */

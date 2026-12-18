@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../../api/api_client.dart';
 import '../common.dart';
 import '../notifications_view.dart';
+import 'accounts_tab.dart';
+import 'audit_tab.dart';
 
-/// Administración: solicitudes de derechos sobre datos (RF009), indicadores del piloto y avisos.
+/// Administración: solicitudes de derechos sobre datos (RF009), cuentas y roles y auditoría (RF010), indicadores del piloto y avisos.
 class AdminHome extends StatelessWidget {
   const AdminHome({super.key, required this.api, required this.onLogout});
   final ApiClient api;
@@ -13,16 +15,22 @@ class AdminHome extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 3,
+      length: 5,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Administración'),
           actions: [AccountMenu(api: api, onLogout: onLogout)],
-          bottom: const TabBar(tabs: [Tab(text: 'Solicitudes'), Tab(text: 'Indicadores'), Tab(text: 'Avisos')]),
+          bottom: const TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            tabs: [Tab(text: 'Solicitudes'), Tab(text: 'Cuentas'), Tab(text: 'Auditoría'), Tab(text: 'Indicadores'), Tab(text: 'Avisos')],
+          ),
         ),
         body: SafeArea(
           child: TabBarView(children: [
             _DataRequests(api: api),
+            AccountsTab(api: api),
+            AuditTab(api: api),
             _Kpis(api: api),
             NotificationsView(api: api),
           ]),

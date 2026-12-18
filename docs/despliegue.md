@@ -40,6 +40,8 @@ La API aplica las migraciones al arrancar. En producción exige `DATABASE_URL` y
    ```
 
    Cada comando muestra una contraseña temporal una sola vez. Quien la recibe la cambia en la app desde el menú de la cuenta, en *Cambiar contraseña*. La creación queda en la auditoría como `user.created` con `via: consola`.
+
+   La consola solo es indispensable para la primera cuenta de administración. Con ella, las demás cuentas del equipo también se pueden crear en la app, en *Administración → Cuentas → Nueva cuenta*; esas quedan en la auditoría como `user.created`, con el correo de quien las creó.
 4. **Catálogo.** En producción no se cargan los datos de demostración. El preparador y la nutricionista crean y aprueban el contenido real antes de abrir el piloto (Tabla 50).
 5. **Despliegue continuo.** En *fitgoal-api → Settings → Deploy Hook*, copia el enlace. En GitHub, ve a *Settings → Environments*, crea el ambiente `piloto` y agrega el secreto `RENDER_DEPLOY_HOOK_URL` y la variable `PILOT_URL` con la dirección del servicio. Desde ese momento, cada cambio unido a `master` se despliega solo si pasan todas las pruebas. El trabajo «Despliegue al piloto» espera hasta 20 minutos a que `/health` informe el commit nuevo y comprueba que una ruta protegida responda 401 sin sesión. Sin el secreto, el trabajo no hace nada.
 6. **Sondeo externo.** En UptimeRobot, crea un monitor de palabra clave sobre `https://<servicio>.onrender.com/health`, que busque `"database":"up"` cada 5 minutos y avise al responsable de operación.
